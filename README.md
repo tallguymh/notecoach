@@ -35,9 +35,10 @@ Cloudflare Tunnel for a permanent HTTPS URL, smoke test, and tester instructions
 **Build from source (Android):** `./gradlew :app:assembleDebug` (JDK 21 pinned;
 if Gradle can't find the Android SDK, create a gitignored `local.properties`
 with `sdk.dir=<path to your Android SDK>`).
-**iOS / iPad:** an experimental native SwiftUI port over the same Kotlin engine
-is included in `ios/` (it compiles for simulator and device; see
-`ios/README.md`) — not required for the core Android experience.
+**iOS / iPad:** a native SwiftUI port over the same shared Kotlin engine lives
+in `ios/` — verified launching and rendering in the iOS simulator, and it
+builds for physical devices (free Apple ID signing). See `ios/README.md`.
+Not required for the core Android experience.
 
 ## The flow
 
