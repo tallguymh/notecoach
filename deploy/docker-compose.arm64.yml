@@ -1,0 +1,14 @@
+# Override for ARM64 Docker hosts (Oracle Ampere A1, Apple Silicon, Graviton):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.arm64.yml up -d --build
+#
+# deploy/setup-vm.sh adds this automatically when `uname -m` is aarch64/arm64.
+# It swaps the OMR image for the native-arm64, Oemer-only build
+# (omr-service/Dockerfile.arm64) so scans run at full speed instead of under
+# qemu x86-64 emulation. api-service is already multi-arch (plain
+# python:3.11-slim) and builds native with no change.
+services:
+  omr-service:
+    platform: linux/arm64
+    build:
+      dockerfile: omr-service/Dockerfile.arm64

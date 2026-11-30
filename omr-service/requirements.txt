@@ -1,0 +1,16 @@
+# Oemer itself is installed separately (see setup.sh / README): its PyPI
+# metadata hard-depends on `onnxruntime-gpu`, which ships no macOS wheels, so
+# it must be forced in with --no-deps on top of this CPU-compatible stack.
+onnxruntime==1.30.0
+opencv-python-headless==4.10.0.84
+music21>=9.1,<11
+fastapi>=0.110
+uvicorn[standard]>=0.29
+numpy==1.26.4
+scipy==1.10.1
+scikit-learn==1.2.2
+matplotlib==3.7.3
+pillow>=10
+typing-extensions
+types-Pillow
+types-tensorflow

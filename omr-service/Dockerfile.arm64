@@ -1,0 +1,42 @@
+# Native arm64 OMR image — for Oracle Ampere A1, Apple Silicon, Graviton.
+#
+# Oemer-only: Audiveris publishes x86-64 binaries exclusively (see Dockerfile),
+# so on arm64 this image skips Audiveris entirely. server.py imports
+# audiveris_runner either way; with no binary at /opt/audiveris it simply
+# reports audiveris:false in /health and serves Oemer — the same engine the
+# Mac dev setup uses, proven end-to-end on a rendered score page.
+#
+# Build via deploy/docker-compose.arm64.yml (picked automatically by
+# deploy/setup-vm.sh on aarch64 hosts).
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# scipy/scikit-learn 1.x wheels may need a compiler on slim images.
+# (libgtk-3-0 is deliberately NOT installed here — that is only needed by the
+# Audiveris JNA path, which this image does not run.)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY omr-service/requirements.txt .
+# Oemer's PyPI metadata hard-depends on onnxruntime-gpu (no arm64 wheels), so
+# it is installed --no-deps on top of the CPU onnxruntime pinned above.
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip install --no-cache-dir oemer==0.1.8 --no-deps
+COPY omr-service/patch_inference.py /tmp/patch_inference.py
+RUN python3 /tmp/patch_inference.py
+
+COPY omr-service/server.py omr-service/oemer_runner.py omr-service/oemer_runner_fixed.py omr-service/sitecustomize.py ./
+COPY omr-service/sheet_prep.py omr-service/quality_gate.py omr-service/audiveris_runner.py ./
+# validation.py is imported by server.py: it lets a structurally impossible
+# reading (a staff with no clef) be detected and the other engine tried.
+COPY omr-service/validation.py ./
+COPY omr-service/consensus.py ./
+
+ENV PORT=8787
+ENV NOTECOACH_JOB_DIR=/data/jobs
+EXPOSE 8787
+
+CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port $PORT"]

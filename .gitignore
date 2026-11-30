@@ -1,0 +1,39 @@
+# Build outputs
+build/
+*/build/
+.gradle/
+
+# Python
+__pycache__/
+*.py[cod]
+*venv*/
+.env
+
+# Runtime data created by local servers (regenerated on startup)
+api-service/data/
+omr-service/jobs/
+
+# Secrets / local config — never commit
+deploy/.env
+*.pem
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+xcuserdata/
+
+# Generated Xcode project (regenerate with `cd ios && xcodegen generate`)
+ios/NoteCoach.xcodeproj/
+ios/build/
+
+# Artifacts
+*.apk
+*.aab
+*.log
+
+# Android SDK location (machine-specific; Android Studio generates this)
+local.properties
+
+# personal render outputs
+bp-out/

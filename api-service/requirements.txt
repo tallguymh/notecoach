@@ -1,0 +1,18 @@
+# NoteCoach cloud backend.
+# basic-pitch uses its bundled ICASSP-2022 ONNX model (no TensorFlow needed),
+# so this stack runs on ARM64 (Oracle Ampere A1) as well as x86_64.
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+httpx>=0.27
+
+numpy>=1.26,<2
+scipy>=1.10
+scikit-learn>=1.2,<=1.5.1
+librosa>=0.10
+soundfile>=0.12
+pretty-midi>=0.2.10
+basic-pitch[onnx]==0.4.0
+onnxruntime>=1.17
+faster-whisper>=1.0
+azure-storage-blob>=12.19

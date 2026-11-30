@@ -1,0 +1,18 @@
+# Keep the docker build context (repo root) small and hermetic.
+.env
+.git
+.gradle
+.kotlin
+build
+app
+ios
+shared
+bp-venv
+bp-out
+stt-venv
+ml
+scripts
+*.pyc
+__pycache__
+.DS_Store
+local.properties

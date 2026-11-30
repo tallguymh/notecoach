@@ -1,0 +1,29 @@
+# Optional: permanent HTTPS URL via a Cloudflare named tunnel (free tier, no
+# card needed) instead of opening port 8788 on the VM.
+#
+#   1. On any machine with cloudflared installed:
+#        cloudflared tunnel login            # signs in with your Cloudflare account
+#        cloudflared tunnel create notecoach
+#        cloudflared tunnel route dns notecoach api.<your-domain>
+#      (or do all three in the Cloudflare Zero Trust dashboard)
+#   2. Copy the tunnel's token into deploy/.env:
+#        CLOUDFLARE_TUNNEL_TOKEN=eyJh...   (from `cloudflared tunnel token notecoach`)
+#   3. Start with the tunnel profile:
+#        docker compose -f docker-compose.yml -f docker-compose.arm64.yml \
+#          -f docker-compose.tunnel.yml --profile tunnel up -d
+#      deploy/setup-vm.sh does this automatically when the token is present.
+#   4. In the app: Settings → Server URL = https://api.<your-domain>
+#
+# This override also unpublishes 8788 (localhost only), so the only way in is
+# the tunnel — no ingress rule needed in the OCI security list.
+services:
+  api-service:
+    ports:
+      - "127.0.0.1:8788:8788"
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
