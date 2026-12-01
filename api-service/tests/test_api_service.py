@@ -26,7 +26,6 @@ os.environ["NOTECOACH_LIBRARY_DIR"] = os.path.join(_TMP, "library")
 os.environ["NOTECOACH_OMR_URL"] = "http://127.0.0.1:1"   # dead port: fail fast
 os.environ["NOTECOACH_OMR_TIMEOUT"] = "2"
 os.environ["NOTECOACH_OMR_JOB_TIMEOUT"] = "2"
-os.environ["NOTECOACH_LIBRARY_STORAGE_CONNECTION_STRING"] = ""
 
 import importlib.util  # noqa: E402
 
@@ -186,33 +185,69 @@ def test_reference_and_speech_lists(client):
     assert client.get("/v1/speeches", headers=HEADERS).status_code == 200
 
 
-# ------------------------- durable store dispatch -------------------------
+# ------------------------- durable store (Postgres) -------------------------
 
-def test_durable_put_uses_postgres_when_database_url_set(monkeypatch):
+class _FakeCur:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def execute(self, sql, params=None):
+        self.conn.calls.append((sql, params))
+
+    def fetchall(self):
+        return self.conn.rows
+
+
+class _FakeConn:
+    def __init__(self, rows=()):
+        self.calls = []
+        self.rows = list(rows)
+
+    def cursor(self):
+        return _FakeCur(self)
+
+
+def test_pg_put_upserts_library_files(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "DATABASE_URL", "postgres://example")
-    calls = []
-    monkeypatch.setattr(server, "_pg_put", lambda sid: calls.append(("pg", sid)))
-    monkeypatch.setattr(server, "_blob_put", lambda sid: calls.append(("blob", sid)))
-    server._durable_put("abc")
-    assert calls == [("pg", "abc")]
+    monkeypatch.setattr(server, "LIBRARY_DIR", tmp_path)
+    (tmp_path / "abc.mid").write_bytes(b"MThd")
+    (tmp_path / "abc.json").write_bytes(b"{}")
+    conn = _FakeConn()
+    monkeypatch.setattr(server, "_pg", lambda: conn)
+    server._pg_put("abc")
+    sqls = [c[0] for c in conn.calls]
+    assert sum("INSERT INTO nc_library" in s for s in sqls) == 2
 
 
-def test_durable_put_falls_back_to_blob_without_database_url(monkeypatch):
+def test_pg_drop_deletes_by_prefix(monkeypatch):
+    monkeypatch.setattr(server, "DATABASE_URL", "postgres://example")
+    conn = _FakeConn()
+    monkeypatch.setattr(server, "_pg", lambda: conn)
+    server._pg_drop("abc")
+    assert any("DELETE FROM nc_library" in c[0] for c in conn.calls)
+
+
+def test_pg_restore_writes_rows_into_library(monkeypatch, tmp_path):
+    monkeypatch.setattr(server, "DATABASE_URL", "postgres://example")
+    monkeypatch.setattr(server, "LIBRARY_DIR", tmp_path)
+    conn = _FakeConn(rows=[("abc.mid", b"MThd"), ("x/y", b"skip"), ("def.json", b"{}")])
+    monkeypatch.setattr(server, "_pg", lambda: conn)
+    server._pg_restore()
+    assert (tmp_path / "abc.mid").read_bytes() == b"MThd"
+    assert (tmp_path / "def.json").exists()
+    assert not (tmp_path / "x").exists()
+
+
+def test_pg_functions_are_noops_without_database_url(monkeypatch):
     monkeypatch.setattr(server, "DATABASE_URL", "")
-    calls = []
-    monkeypatch.setattr(server, "_pg_put", lambda sid: calls.append(("pg", sid)))
-    monkeypatch.setattr(server, "_blob_put", lambda sid: calls.append(("blob", sid)))
-    server._durable_put("abc")
-    assert calls == [("blob", "abc")]
-
-
-def test_durable_restore_and_drop_dispatch(monkeypatch):
-    monkeypatch.setattr(server, "DATABASE_URL", "postgres://example")
-    calls = []
-    monkeypatch.setattr(server, "_pg_restore", lambda: calls.append("pg_restore"))
-    monkeypatch.setattr(server, "_restore_library_from_blob", lambda: calls.append("blob_restore"))
-    monkeypatch.setattr(server, "_pg_drop", lambda sid: calls.append(("pg_drop", sid)))
-    monkeypatch.setattr(server, "_blob_drop", lambda sid: calls.append(("blob_drop", sid)))
-    server._durable_restore()
-    server._durable_drop("abc")
-    assert calls == ["pg_restore", ("pg_drop", "abc")]
+    monkeypatch.setattr(server, "_pg_conn", None)
+    server._pg_put("abc")
+    server._pg_drop("abc")
+    server._pg_restore()
+    assert server._pg_conn is None  # never connected
