@@ -30,7 +30,9 @@ Every instance generates its **own API key**, so you and every other user run
 completely independent instances — your library is yours. Full walkthrough,
 Cloudflare Tunnel for a permanent HTTPS URL, smoke test, and tester instructions:
 `deploy/README.md`, `deploy/TESTERS.md`. Local dev on a Mac (no VM):
-`deploy/README.md` → "Local development".
+`deploy/README.md` → "Local development". No free VM available? Heroku works
+too: `./deploy/heroku-deploy.sh` (one Basic dyno + free Postgres, `deploy/README.md`
+→ "Fallback host: Heroku").
 
 **Build from source (Android):** `./gradlew :app:assembleDebug` (JDK 21 pinned;
 if Gradle can't find the Android SDK, create a gitignored `local.properties`

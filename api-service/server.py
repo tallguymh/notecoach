@@ -92,8 +92,11 @@ LIBRARY_DIR = Path(os.environ.get(
 # on startup. Without it the library is local-only (fine for dev / docker).
 LIBRARY_STORAGE_CONN = os.environ.get("NOTECOACH_LIBRARY_STORAGE_CONNECTION_STRING", "")
 LIBRARY_CONTAINER = os.environ.get("NOTECOACH_LIBRARY_CONTAINER", "library")
+# Heroku-style persistence: any Postgres URL (Heroku sets DATABASE_URL itself).
+DATABASE_URL = os.environ.get("NOTECOACH_DATABASE_URL", "") or os.environ.get("DATABASE_URL", "")
 _LIBRARY_EXT = ("mid", "json")
 _blob_container_client = None
+_pg_conn = None
 
 
 def _blob_container():
@@ -154,6 +157,97 @@ def _restore_library_from_blob() -> None:
     except Exception:  # noqa: BLE001
         pass
 
+
+# ----- Postgres durable store (Heroku fallback; Heroku filesystem is ephemeral) -----
+
+def _pg():
+    """Lazy Postgres connection, or None when persistence is off."""
+    global _pg_conn
+    if not DATABASE_URL:
+        return None
+    if _pg_conn is None:
+        import psycopg  # lazy: optional dep
+        _pg_conn = psycopg.connect(DATABASE_URL, autocommit=True)
+        with _pg_conn.cursor() as cur:
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS nc_library (name text PRIMARY KEY, data bytea NOT NULL)"
+            )
+    return _pg_conn
+
+
+def _pg_put(song_id: str) -> None:
+    conn = _pg()
+    if conn is None:
+        return
+    try:
+        with conn.cursor() as cur:
+            for ext in _LIBRARY_EXT:
+                path = LIBRARY_DIR / f"{song_id}.{ext}"
+                if path.exists():
+                    cur.execute(
+                        "INSERT INTO nc_library (name, data) VALUES (%s, %s) "
+                        "ON CONFLICT (name) DO UPDATE SET data = EXCLUDED.data",
+                        (f"{song_id}.{ext}", psycopg_binary(path.read_bytes())),
+                    )
+    except Exception:  # noqa: BLE001  (best-effort mirror)
+        pass
+
+
+def _pg_drop(song_id: str) -> None:
+    conn = _pg()
+    if conn is None:
+        return
+    try:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM nc_library WHERE name LIKE %s", (f"{song_id}.%",))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _pg_restore() -> None:
+    conn = _pg()
+    if conn is None:
+        return
+    LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT name, data FROM nc_library")
+            for name, data in cur.fetchall():
+                if "/" in name:
+                    continue
+                try:
+                    (LIBRARY_DIR / name).write_bytes(bytes(data))
+                except Exception:  # noqa: BLE001
+                    continue
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def psycopg_binary(data: bytes):
+    import psycopg
+    return psycopg.Binary(data)
+
+
+def _durable_put(song_id: str) -> None:
+    if DATABASE_URL:
+        _pg_put(song_id)
+    else:
+        _blob_put(song_id)
+
+
+def _durable_drop(song_id: str) -> None:
+    if DATABASE_URL:
+        _pg_drop(song_id)
+    else:
+        _blob_drop(song_id)
+
+
+def _durable_restore() -> None:
+    if DATABASE_URL:
+        _pg_restore()
+    else:
+        _restore_library_from_blob()
+
 REFERENCES: dict[str, Path] = {
     "chihiro": PROTO / "fixtures" / "chihiro.mid",
     "chihiro_part1": PROTO / "fixtures" / "chihiro_part1.mid",
@@ -175,7 +269,7 @@ app = FastAPI(title="NoteCoach cloud API", version="0.2.0")
 @app.on_event("startup")
 def _startup() -> None:
     # Restore the library from durable storage (no-op when persistence is off).
-    _restore_library_from_blob()
+    _durable_restore()
 
 
 async def require_key(request: Request) -> None:
@@ -274,7 +368,7 @@ def _create_song(title: str, midi_bytes: bytes, source: str = "omr",
     }
     _lib_midi_path(song_id).write_bytes(midi_bytes)
     _lib_meta_path(song_id).write_text(json.dumps(meta, indent=2))
-    _blob_put(song_id)
+    _durable_put(song_id)
     return song_id
 
 
@@ -667,7 +761,7 @@ async def update_song(request: Request, song_id: str,
         time_sig = (4, 4)
     meta.update(bpm=bpm, notes=notes, beats_per_bar=int(time_sig[0]), beat_unit=int(time_sig[1]))
     _lib_meta_path(song_id).write_text(json.dumps(meta, indent=2))
-    _blob_put(song_id)
+    _durable_put(song_id)
     return {"id": song_id, "notes": notes, "bpm": bpm,
             "beats_per_bar": int(time_sig[0]), "beat_unit": int(time_sig[1])}
 
@@ -679,7 +773,7 @@ async def rename_song(request: Request, song_id: str, title: str | None = Form(N
     new_title = (title or "").strip()[:120] or "Untitled"
     meta["title"] = new_title
     _lib_meta_path(song_id).write_text(json.dumps(meta, indent=2))
-    _blob_put(song_id)
+    _durable_put(song_id)
     return {"id": song_id, "title": new_title}
 
 
@@ -690,7 +784,7 @@ async def delete_song(request: Request, song_id: str):
         raise HTTPException(status_code=404, detail="unknown song")
     _lib_midi_path(song_id).unlink(missing_ok=True)
     _lib_meta_path(song_id).unlink(missing_ok=True)
-    _blob_drop(song_id)
+    _durable_drop(song_id)
     return {"ok": True}
 
 

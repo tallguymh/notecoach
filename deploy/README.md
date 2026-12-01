@@ -138,6 +138,32 @@ chmod +x ~/nc-heartbeat.sh
   slow, later ones are warm.
 - If you later move to `docker compose up -d --build` after pulling new code,
   the volume is preserved.
+## Fallback host: Heroku (uses ~$7 of your $13/mo credits)
+
+If no Oracle Always-Free VM is available, the **api-service alone** runs on one
+Heroku Basic dyno (never sleeps) plus free hobby-dev Postgres — the whole
+backend for one app fits in $13/mo of credits. One command (needs `heroku login`):
+
+```sh
+./deploy/heroku-deploy.sh my-notecoach-api     # prints the app URL + API key
+```
+
+What runs there: song library, MIDI serving, and the OMR job API, with the
+library persisted in Postgres (`DATABASE_URL` is attached automatically; the
+dyno disk is ephemeral, so Postgres is what makes songs survive restarts).
+The root `Procfile` / `requirements.txt` / `.python-version` are the Heroku
+build — a deliberately lean dependency set so the slug stays small. Photo
+scanning itself needs the Docker `omr-service` somewhere (e.g. your Mac behind
+a Cloudflare Tunnel); point the app at it with:
+
+```sh
+heroku config:set NOTECOACH_OMR_URL=https://omr.example.com -a my-notecoach-api
+```
+
+Without that, uploads fail fast with a clear job error while everything else
+(sync, MIDI, library) keeps working. In the NoteCoach app: Settings → server
+URL `https://my-notecoach-api.herokuapp.com` + the printed API key.
+
 ## Local development — no Azure, no cost
 
 The whole backend runs on your Mac; the phone reaches it over USB. Nothing touches Azure.

@@ -184,3 +184,35 @@ def test_cancel_unknown_job_is_not_a_500(client):
 def test_reference_and_speech_lists(client):
     assert client.get("/v1/references", headers=HEADERS).status_code == 200
     assert client.get("/v1/speeches", headers=HEADERS).status_code == 200
+
+
+# ------------------------- durable store dispatch -------------------------
+
+def test_durable_put_uses_postgres_when_database_url_set(monkeypatch):
+    monkeypatch.setattr(server, "DATABASE_URL", "postgres://example")
+    calls = []
+    monkeypatch.setattr(server, "_pg_put", lambda sid: calls.append(("pg", sid)))
+    monkeypatch.setattr(server, "_blob_put", lambda sid: calls.append(("blob", sid)))
+    server._durable_put("abc")
+    assert calls == [("pg", "abc")]
+
+
+def test_durable_put_falls_back_to_blob_without_database_url(monkeypatch):
+    monkeypatch.setattr(server, "DATABASE_URL", "")
+    calls = []
+    monkeypatch.setattr(server, "_pg_put", lambda sid: calls.append(("pg", sid)))
+    monkeypatch.setattr(server, "_blob_put", lambda sid: calls.append(("blob", sid)))
+    server._durable_put("abc")
+    assert calls == [("blob", "abc")]
+
+
+def test_durable_restore_and_drop_dispatch(monkeypatch):
+    monkeypatch.setattr(server, "DATABASE_URL", "postgres://example")
+    calls = []
+    monkeypatch.setattr(server, "_pg_restore", lambda: calls.append("pg_restore"))
+    monkeypatch.setattr(server, "_restore_library_from_blob", lambda: calls.append("blob_restore"))
+    monkeypatch.setattr(server, "_pg_drop", lambda sid: calls.append(("pg_drop", sid)))
+    monkeypatch.setattr(server, "_blob_drop", lambda sid: calls.append(("blob_drop", sid)))
+    server._durable_restore()
+    server._durable_drop("abc")
+    assert calls == ["pg_restore", ("pg_drop", "abc")]

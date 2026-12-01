@@ -1,0 +1,20 @@
+# Heroku build (fallback host) — api-service only, deliberately lean so the
+# slug stays well under Heroku's compressed-size cap.
+#
+# The full stack (librosa, scikit-learn, faster-whisper, basic-pitch,
+# azure-storage-blob, psycopg) lives in api-service/requirements.txt and is
+# used by the Docker Compose / Oracle VM deployment (deploy/docker-compose.yml).
+# On Heroku the heavy engines import lazily and are simply absent: song
+# library + MIDI serving + the OMR job API work; /v1/recite, /v1/transcribe
+# and photo scanning need the full stack (run omr-service elsewhere and point
+# NOTECOACH_OMR_URL at it).
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+httpx>=0.27
+
+numpy>=1.26,<2
+
+# Durable library store on Heroku Postgres (Heroku sets DATABASE_URL itself;
+# the dyno filesystem is ephemeral). Lazy-imported by api-service/server.py.
+psycopg[binary]>=3.2
