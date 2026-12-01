@@ -84,7 +84,7 @@ Not required for the core Android experience.
 | `api-service/` | FastAPI public backend: song library, job orchestration, Basic Pitch transcription, grading. |
 | `prototype/` | The DSP/AI validation harness (honest negative results included). |
 | `ml/` | The on-device-model exploration (why a synth-only CRNN failed) and `ml/bench/` — the offline recognition bench + `replay.py`. |
-| `deploy/` | Self-host the backend for **$0** — see `deploy/README.md` "Quick start: Oracle Cloud Always-Free" (one script: `deploy/setup-vm.sh`). Also: local Mac dev, Cloudflare Tunnel for a free HTTPS URL, `smoke-test.sh`, `TESTERS.md`. Azure is retired (subscription disabled; export script in `deploy/azure-export.sh`). |
+| `deploy/` | Self-host the backend for **$0** — see `deploy/README.md` "Quick start: Oracle Cloud Always-Free" (one script: `deploy/setup-vm.sh`). Also: Heroku fallback (`heroku-deploy.sh`), local Mac dev, Cloudflare Tunnel for a free HTTPS URL, `smoke-test.sh`, `TESTERS.md`. |
 
 ## Building & testing
 

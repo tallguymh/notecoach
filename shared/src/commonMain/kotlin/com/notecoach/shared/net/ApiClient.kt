@@ -98,7 +98,15 @@ class ApiException(message: String, val code: Int) : Exception(message)
  */
 class ApiClient(val baseUrl: String, val apiKey: String) {
 
-    private val root = baseUrl.trimEnd('/')
+    private val root = normalizeBaseUrl(baseUrl)
+
+    /** True when a server URL is set (after normalization). */
+    val isConfigured: Boolean get() = root.isNotEmpty()
+
+    private fun url(path: String): String {
+        if (root.isEmpty()) throw ApiException("No server URL configured — set one in Settings", 0)
+        return root + path
+    }
 
     suspend fun references(): List<ServerReference> =
         getObject("/v1/references").array("references").map { it.jsonObject }
@@ -196,7 +204,7 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
             },
         )
         val o = parseObject(
-            httpPostMultipart("$root/v1/songs/quality", apiKey, "multipart/form-data; boundary=$boundary", body)
+            httpPostMultipart(url("/v1/songs/quality"), apiKey, "multipart/form-data; boundary=$boundary", body)
         )
         return o.array("verdicts").mapNotNull { e ->
             val j = e as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
@@ -221,7 +229,7 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
                 MultipartFile("files", name, "image/png", bytes)
             },
         )
-        val o = parseObject(httpPostMultipart("$root/v1/songs", apiKey, "multipart/form-data; boundary=$boundary", body))
+        val o = parseObject(httpPostMultipart(url("/v1/songs"), apiKey, "multipart/form-data; boundary=$boundary", body))
         return o.strOr("job_id", "")
     }
 
@@ -253,7 +261,7 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
 
     /** Ask the server to stop a background conversion (takes effect between pages). */
     suspend fun cancelSongJob(jobId: String) {
-        httpGet("$root/v1/jobs/$jobId/cancel", apiKey)
+        httpGet(url("/v1/jobs/$jobId/cancel"), apiKey)
     }
 
     suspend fun cloudSong(id: String): CloudSong {
@@ -285,22 +293,22 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
             fields = listOf("bpm" to bpm.toString()),
             files = listOf(MultipartFile("file", "song.mid", "audio/midi", midi)),
         )
-        httpPutMultipart("$root/v1/songs/$id", apiKey, "multipart/form-data; boundary=$boundary", body)
+        httpPutMultipart(url("/v1/songs/$id"), apiKey, "multipart/form-data; boundary=$boundary", body)
     }
 
     suspend fun deleteSong(id: String) {
-        httpDelete("$root/v1/songs/$id", apiKey)
+        httpDelete(url("/v1/songs/$id"), apiKey)
     }
 
     /** Change a library song's title on the server. */
     suspend fun renameSong(id: String, title: String) {
         val boundary = "----NotecoachBoundary"
         val body = buildMultipartMany(boundary, fields = listOf("title" to title), files = emptyList())
-        httpPostMultipart("$root/v1/songs/$id/rename", apiKey, "multipart/form-data; boundary=$boundary", body)
+        httpPostMultipart(url("/v1/songs/$id/rename"), apiKey, "multipart/form-data; boundary=$boundary", body)
     }
 
     suspend fun downloadSongMidi(id: String): ByteArray =
-        httpGetBytes("$root/v1/songs/$id/midi", apiKey)
+        httpGetBytes(url("/v1/songs/$id/midi"), apiKey)
 
     // ----- serialization helpers -----
 
@@ -370,7 +378,7 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
     // ----- HTTP -----
 
     private suspend fun getObject(path: String): JsonObject {
-        val text = httpGet("$root$path", apiKey)
+        val text = httpGet(url(path), apiKey)
         return Json.parseToJsonElement(text).jsonObject
     }
 
@@ -379,7 +387,7 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
         val body = buildMultipart(boundary, file.name, file.readBytes(), field.first, field.second)
         return parseObject(
             httpPostMultipart(
-                "$root$path",
+                url(path),
                 apiKey,
                 "multipart/form-data; boundary=$boundary",
                 body,

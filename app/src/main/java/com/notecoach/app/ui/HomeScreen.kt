@@ -106,6 +106,12 @@ fun HomeScreen(
     var renameText by remember { mutableStateOf("") }
 
     LaunchedEffect(api.baseUrl, api.apiKey, refresh) {
+        // Fresh installs have no server URL: don't try to sync (and don't show
+        // an error) until the user sets one in Settings.
+        if (!api.isConfigured) {
+            syncing = false
+            return@LaunchedEffect
+        }
         syncing = true
         syncError = null
         attempt {

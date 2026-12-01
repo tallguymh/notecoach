@@ -1,9 +1,9 @@
 # Heroku build (fallback host) — api-service only, deliberately lean so the
 # slug stays well under Heroku's compressed-size cap.
 #
-# The full stack (librosa, scikit-learn, faster-whisper, basic-pitch,
-# azure-storage-blob, psycopg) lives in api-service/requirements.txt and is
-# used by the Docker Compose / Oracle VM deployment (deploy/docker-compose.yml).
+# The full stack (librosa, scikit-learn, faster-whisper, basic-pitch, psycopg)
+# lives in api-service/requirements.txt and is used by the Docker Compose /
+# Oracle VM deployment (deploy/docker-compose.yml).
 # On Heroku the heavy engines import lazily and are simply absent: song
 # library + MIDI serving + the OMR job API work; /v1/recite, /v1/transcribe
 # and photo scanning need the full stack (run omr-service elsewhere and point

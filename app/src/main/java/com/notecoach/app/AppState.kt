@@ -11,9 +11,8 @@ class AppState(context: Context) {
     val tuning = TuningRepository(context.applicationContext.filesDir)
     private val prefs = context.applicationContext.getSharedPreferences("notecoach", Context.MODE_PRIVATE)
 
-    // No compiled-in server URL or key: the user enters their own in Settings.
-    // (The old Azure default is dead and the shipped key must not grant access
-    // to anyone's self-hosted server.)
+    // No compiled-in server URL or key: the user enters their own in Settings,
+    // so the shipped app cannot grant access to anyone's self-hosted server.
     var apiUrl: String
         get() = prefs.getString("api_url", "") ?: ""
         set(value) = prefs.edit().putString("api_url", value.trim().trimEnd('/')).apply()

@@ -86,76 +86,14 @@ OMR_KEY = os.environ.get("NOTECOACH_OMR_KEY", API_KEY)
 OMR_JOB_TIMEOUT = float(os.environ.get("NOTECOACH_OMR_JOB_TIMEOUT", "3600"))
 LIBRARY_DIR = Path(os.environ.get(
     "NOTECOACH_LIBRARY_DIR", str(ROOT / "api-service" / "data" / "library")))
-# Optional durable backing store. The container filesystem is ephemeral (and
-# the Container Apps "express" environment can't mount Azure Files), so when
-# this is set the library is mirrored to an Azure Blob container and restored
-# on startup. Without it the library is local-only (fine for dev / docker).
-LIBRARY_STORAGE_CONN = os.environ.get("NOTECOACH_LIBRARY_STORAGE_CONNECTION_STRING", "")
-LIBRARY_CONTAINER = os.environ.get("NOTECOACH_LIBRARY_CONTAINER", "library")
-# Heroku-style persistence: any Postgres URL (Heroku sets DATABASE_URL itself).
+# Optional durable backing store: any Postgres URL (Heroku sets DATABASE_URL
+# itself). Heroku dynos have an ephemeral filesystem, so when this is set the
+# library is mirrored to Postgres and restored on startup. Without it the
+# library is local-only — which is what the Docker/VM deployment uses (a
+# named volume), so persistence there needs no extra store.
 DATABASE_URL = os.environ.get("NOTECOACH_DATABASE_URL", "") or os.environ.get("DATABASE_URL", "")
 _LIBRARY_EXT = ("mid", "json")
-_blob_container_client = None
 _pg_conn = None
-
-
-def _blob_container():
-    """Lazy Azure Blob container client, or None when persistence is off."""
-    global _blob_container_client
-    if not LIBRARY_STORAGE_CONN:
-        return None
-    if _blob_container_client is None:
-        from azure.storage.blob import ContainerClient  # lazy: optional dep
-        client = ContainerClient.from_connection_string(LIBRARY_STORAGE_CONN, LIBRARY_CONTAINER)
-        try:
-            client.create_container()
-        except Exception:  # noqa: BLE001  (already exists)
-            pass
-        _blob_container_client = client
-    return _blob_container_client
-
-
-def _blob_put(song_id: str) -> None:
-    client = _blob_container()
-    if client is None:
-        return
-    for ext in _LIBRARY_EXT:
-        path = LIBRARY_DIR / f"{song_id}.{ext}"
-        if path.exists():
-            try:
-                client.upload_blob(f"{song_id}.{ext}", path.read_bytes(), overwrite=True)
-            except Exception:  # noqa: BLE001  (best-effort mirror)
-                pass
-
-
-def _blob_drop(song_id: str) -> None:
-    client = _blob_container()
-    if client is None:
-        return
-    for ext in _LIBRARY_EXT:
-        try:
-            client.delete_blob(f"{song_id}.{ext}")
-        except Exception:  # noqa: BLE001
-            pass
-
-
-def _restore_library_from_blob() -> None:
-    """On startup, pull any persisted songs back into the local library."""
-    client = _blob_container()
-    if client is None:
-        return
-    LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
-    try:
-        for blob in client.list_blobs():
-            name = blob.name
-            if "/" in name:
-                continue
-            try:
-                (LIBRARY_DIR / name).write_bytes(client.download_blob(name).readall())
-            except Exception:  # noqa: BLE001
-                continue
-    except Exception:  # noqa: BLE001
-        pass
 
 
 # ----- Postgres durable store (Heroku fallback; Heroku filesystem is ephemeral) -----
@@ -228,26 +166,6 @@ def psycopg_binary(data: bytes):
     return psycopg.Binary(data)
 
 
-def _durable_put(song_id: str) -> None:
-    if DATABASE_URL:
-        _pg_put(song_id)
-    else:
-        _blob_put(song_id)
-
-
-def _durable_drop(song_id: str) -> None:
-    if DATABASE_URL:
-        _pg_drop(song_id)
-    else:
-        _blob_drop(song_id)
-
-
-def _durable_restore() -> None:
-    if DATABASE_URL:
-        _pg_restore()
-    else:
-        _restore_library_from_blob()
-
 REFERENCES: dict[str, Path] = {
     "chihiro": PROTO / "fixtures" / "chihiro.mid",
     "chihiro_part1": PROTO / "fixtures" / "chihiro_part1.mid",
@@ -269,7 +187,7 @@ app = FastAPI(title="NoteCoach cloud API", version="0.2.0")
 @app.on_event("startup")
 def _startup() -> None:
     # Restore the library from durable storage (no-op when persistence is off).
-    _durable_restore()
+    _pg_restore()
 
 
 async def require_key(request: Request) -> None:
@@ -368,7 +286,7 @@ def _create_song(title: str, midi_bytes: bytes, source: str = "omr",
     }
     _lib_midi_path(song_id).write_bytes(midi_bytes)
     _lib_meta_path(song_id).write_text(json.dumps(meta, indent=2))
-    _durable_put(song_id)
+    _pg_put(song_id)
     return song_id
 
 
@@ -761,7 +679,7 @@ async def update_song(request: Request, song_id: str,
         time_sig = (4, 4)
     meta.update(bpm=bpm, notes=notes, beats_per_bar=int(time_sig[0]), beat_unit=int(time_sig[1]))
     _lib_meta_path(song_id).write_text(json.dumps(meta, indent=2))
-    _durable_put(song_id)
+    _pg_put(song_id)
     return {"id": song_id, "notes": notes, "bpm": bpm,
             "beats_per_bar": int(time_sig[0]), "beat_unit": int(time_sig[1])}
 
@@ -773,7 +691,7 @@ async def rename_song(request: Request, song_id: str, title: str | None = Form(N
     new_title = (title or "").strip()[:120] or "Untitled"
     meta["title"] = new_title
     _lib_meta_path(song_id).write_text(json.dumps(meta, indent=2))
-    _durable_put(song_id)
+    _pg_put(song_id)
     return {"id": song_id, "title": new_title}
 
 
@@ -784,7 +702,7 @@ async def delete_song(request: Request, song_id: str):
         raise HTTPException(status_code=404, detail="unknown song")
     _lib_midi_path(song_id).unlink(missing_ok=True)
     _lib_meta_path(song_id).unlink(missing_ok=True)
-    _durable_drop(song_id)
+    _pg_drop(song_id)
     return {"ok": True}
 
 

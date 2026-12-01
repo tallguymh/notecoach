@@ -1,9 +1,7 @@
 # Deploying the NoteCoach cloud backend
 
-> **Using Microsoft Azure instead?** See **[azure.md](azure.md)** — Container Apps
-> with managed HTTPS and scale-to-zero (no VM to care for). This guide targets
-> Oracle Cloud Always-Free, but the compose stack is the same anywhere a Docker
-> host exists.
+This guide targets Oracle Cloud Always-Free ($0), but the compose stack runs on
+any Docker host (with a Heroku fallback below).
 
 ## Quick start: Oracle Cloud Always-Free ($0, forever)
 
@@ -164,9 +162,9 @@ Without that, uploads fail fast with a clear job error while everything else
 (sync, MIDI, library) keeps working. In the NoteCoach app: Settings → server
 URL `https://my-notecoach-api.herokuapp.com` + the printed API key.
 
-## Local development — no Azure, no cost
+## Local development — no cloud, no cost
 
-The whole backend runs on your Mac; the phone reaches it over USB. Nothing touches Azure.
+The whole backend runs on your Mac; the phone reaches it over USB.
 
 ```sh
 # 1. OMR worker (port 8787):
@@ -180,5 +178,3 @@ adb reverse tcp:8788 tcp:8788
 ```
 
 Verified end-to-end locally: a rendered score page → OMR → 76-note song in the library.
-To stop paying for Azure entirely: `az group delete --name notecoach-rg --yes` once you've run
-`az login` (the CLI token expires monthly) — or just let the suspended subscription sit at $0.

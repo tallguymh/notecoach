@@ -1,5 +1,5 @@
 """Offline tests for the cloud API (api-service/server.py) — no Docker, no
-OMR worker, no Azure. The heavy engines (Basic Pitch, Whisper) import lazily,
+OMR worker, no cloud. The heavy engines (Basic Pitch, Whisper) import lazily,
 so the whole app imports with just fastapi+numpy; the library is pointed at a
 temp dir, and the OMR worker URL at a dead port so conversion jobs fail fast
 and their lifecycle can be asserted end to end.

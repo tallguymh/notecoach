@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.notecoach.app.AppState
+import com.notecoach.shared.net.normalizeBaseUrl
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -56,8 +57,12 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit, onTune: () -> Unit = {})
         testing = true
         testResult = null
         scope.launch {
-            val ok = com.notecoach.app.net.ApiClient(url, key).health()
-            testResult = if (ok) "Connected ✓" else "Cannot reach the API at $url"
+            val client = com.notecoach.app.net.ApiClient(url, key)
+            testResult = when {
+                !client.isConfigured -> "Enter a server URL first — e.g. http://192.168.1.113:8788"
+                client.health() -> "Connected ✓  ($url)"
+                else -> "Cannot reach the API at ${normalizeBaseUrl(url)}"
+            }
             testing = false
         }
     }
@@ -83,7 +88,7 @@ fun SettingsScreen(state: AppState, onBack: () -> Unit, onTune: () -> Unit = {})
 
             // One-tap local server: with the backend running on this Mac
             // (see deploy/README.md) and `adb reverse tcp:8788 tcp:8788`, the phone
-            // reaches it at localhost — no cloud, no Azure cost.
+            // reaches it at localhost — no cloud, no cost.
             OutlinedButton(
                 onClick = { url = "http://localhost:8788" },
                 modifier = Modifier.fillMaxWidth(),

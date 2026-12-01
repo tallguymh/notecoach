@@ -15,7 +15,6 @@ pretty-midi>=0.2.10
 basic-pitch[onnx]==0.4.0
 onnxruntime>=1.17
 faster-whisper>=1.0
-azure-storage-blob>=12.19
 # Durable library store when running on Heroku Postgres (DATABASE_URL set).
-# Lazy-imported; skipped when only the Azure blob mirror is configured.
+# Lazy-imported; a no-op everywhere else (Docker/VM use a named volume).
 psycopg[binary]>=3.2
