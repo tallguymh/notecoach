@@ -1,4 +1,5 @@
 import hashlib
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,7 +16,12 @@ class UpscaleTest(unittest.TestCase):
     GOLDEN_1P5X = "3762a7221427794721ab7c1cf5b7b5b6"
 
     def _reference_page(self):
-        return Path("/Users/matt/Documents/omr-bench/reference/page.png")
+        # Optional local benchmark image (not shipped in the repo); override
+        # with NOTECOACH_BENCH_PAGE. Skips when absent, e.g. on CI.
+        return Path(os.environ.get(
+            "NOTECOACH_BENCH_PAGE",
+            str(Path.home() / "Documents/omr-bench/reference/page.png"),
+        ))
 
     def test_cubic_matches_the_measured_image(self):
         src = self._reference_page()

@@ -20,10 +20,19 @@ We now anchor on whole lines and reuse the captured indentation, so the
 replacement can never shift the surrounding block.
 """
 
+import importlib.util
+import os
 import re
 import sys
 
-path = "/usr/local/lib/python3.11/site-packages/oemer/inference.py"
+# Resolve the installed oemer package instead of hardcoding a site-packages
+# path: the Docker image uses /usr/local, GitHub's setup-python uses the
+# toolcache, a local venv uses its own lib dir.
+_spec = importlib.util.find_spec("oemer")
+if _spec is None or not _spec.submodule_search_locations:
+    print("patch_inference: oemer is not installed in this interpreter", file=sys.stderr)
+    sys.exit(1)
+path = os.path.join(list(_spec.submodule_search_locations)[0], "inference.py")
 try:
     with open(path) as f:
         source = f.read()
