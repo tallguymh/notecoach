@@ -181,7 +181,21 @@ DEFAULT_BPM = 120
 PAGE_GAP_S = 2.0
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
-app = FastAPI(title="NoteCoach cloud API", version="0.2.0")
+def _make_app() -> FastAPI:
+    # FastAPI >= 0.165 enables native OTEL telemetry by default; that path calls
+    # opentelemetry's get_logger with a signature newer than the pinned
+    # opentelemetry-api, so it crashes on every request. Telemetry is off.
+    try:
+        return FastAPI(
+            title="NoteCoach cloud API",
+            version="0.2.0",
+            telemetry={"tracing": False, "metrics": False, "logs": False},
+        )
+    except TypeError:  # older FastAPI without the telemetry= parameter
+        return FastAPI(title="NoteCoach cloud API", version="0.2.0")
+
+
+app = _make_app()
 
 
 @app.on_event("startup")
