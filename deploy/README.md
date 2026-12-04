@@ -178,3 +178,19 @@ adb reverse tcp:8788 tcp:8788
 ```
 
 Verified end-to-end locally: a rendered score page → OMR → 76-note song in the library.
+
+## Creating the VM without the web form (OCI CLI)
+
+If the console's "Create instance" form greys out networking options, create the
+VM from your Mac instead:
+
+```sh
+python3 -m venv ~/oci-venv && ~/oci-venv/bin/pip install oci oci-cli
+# console: avatar (top right) -> "API Keys" -> "Add API Key" -> "Generate API Key Pair",
+# download BOTH files, then:
+mkdir -p ~/.oci && mv ~/Downloads/config ~/.oci/config \
+  && mv ~/Downloads/oci_api_key*.pem ~/.oci/oci_api_key.pem && chmod 600 ~/.oci/oci_api_key.pem
+# fix key_file= in ~/.oci/config if it still points into ~/Downloads
+./deploy/oci-launch.sh        # launches A1.Flex 2 OCPU/12 GB, Ubuntu 24.04, public IP,
+                              # opens ingress TCP 8788, prints the public IP
+```
