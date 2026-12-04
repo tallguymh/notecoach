@@ -13,11 +13,9 @@ set -euo pipefail
 PI="${1:?usage: pi-deploy.sh <pi-user@host>}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 
-echo "== copying code to $PI =="
-ssh "$PI" 'mkdir -p ~/notecoach'
-scp -r "$REPO/api-service" "$REPO/prototype" "$REPO/deploy/pi-setup.sh" "$PI:~/notecoach/"
-# pi-setup.sh lands in deploy/ — move it to the app dir root for simplicity
-ssh "$PI" 'mv ~/notecoach/deploy/pi-setup.sh ~/notecoach/ 2>/dev/null || true; chmod +x ~/notecoach/pi-setup.sh'
+echo "== copying code to $PI (tar over ssh — survives flaky links) =="
+ssh -o ConnectTimeout=30 "$PI" 'mkdir -p ~/notecoach'
+tar cz -C "$REPO" api-service prototype deploy/pi-setup.sh | ssh -o ConnectTimeout=30 "$PI" 'tar xz -C ~/notecoach && chmod +x ~/notecoach/deploy/pi-setup.sh'
 
 echo "== running setup on the Pi (installs venv, systemd service) =="
 ssh -t "$PI" 'cd ~/notecoach && bash pi-setup.sh'
