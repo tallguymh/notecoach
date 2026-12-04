@@ -215,3 +215,23 @@ OMR photo jobs still go to a separate omr-service (`NOTECOACH_OMR_URL`).
 # phone (same WiFi) -> Settings -> Server URL = http://<pi-ip>:8788, key = printed
 # public HTTPS for the CAC entry: on the Pi: cloudflared tunnel --url http://127.0.0.1:8788
 ```
+
+### Second Oracle account (different home region)
+
+If the first tenancy's region has no Always-Free capacity, sign up a new Oracle
+account choosing a different home region (e.g. us-ashburn-1), generate an API key
+there, and add it as a second profile in `~/.oci/config`:
+
+```ini
+[DEFAULT]
+...existing...
+[NEWACCOUNT]
+user=ocid1.user.oc1..<new>
+fingerprint=...
+tenancy=ocid1.tenancy.oc1..<new>
+region=us-ashburn-1
+key_file=/Users/matt/.oci/newaccount_api_key.pem
+```
+
+Then: `OCI_CLI_PROFILE=NEWACCOUNT ./deploy/oci-launch.sh` — it builds the VCN stack
+in that region automatically and prints the public IP.

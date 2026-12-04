@@ -8,6 +8,8 @@
 #   2. API credentials in ~/.oci/config — console: avatar (top right) ->
 #      "API Keys" / Identity & Security -> Users -> your user -> "Add API Key"
 #      -> generate, download both files into ~/.oci (see deploy/README.md).
+#      Multiple accounts: add a second profile block (e.g. [NEWACCOUNT]) to
+#      ~/.oci/config and run with OCI_CLI_PROFILE=NEWACCOUNT ./deploy/oci-launch.sh
 #
 # Usage: ./deploy/oci-launch.sh [ocpus] [memoryGB]
 # Defaults: 2 OCPU / 12 GB on VM.Standard.A1.Flex (Always Free; max 4/24).
