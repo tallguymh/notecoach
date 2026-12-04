@@ -194,3 +194,12 @@ mkdir -p ~/.oci && mv ~/Downloads/config ~/.oci/config \
 ./deploy/oci-launch.sh        # launches A1.Flex 2 OCPU/12 GB, Ubuntu 24.04, public IP,
                               # opens ingress TCP 8788, prints the public IP
 ```
+
+## One-shot: create VM + deploy (OCI CLI path)
+
+```sh
+./deploy/oci-launch.sh                 # creates VM (A1.Flex, E2.1.Micro fallback), prints public IP
+IP=<printed-ip>
+./deploy/oci-deploy.sh "$IP"           # rsync server bundle, run setup-vm.sh twice, smoke-test
+# then in the app: Settings -> Server URL = http://$IP:8788, API key = printed key
+```
