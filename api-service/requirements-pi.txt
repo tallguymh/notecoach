@@ -1,0 +1,10 @@
+# Lean runtime for running the NoteCoach api-service directly on a Raspberry Pi
+# (no Docker). The heavy ML stacks (librosa / faster-whisper / basic-pitch) are
+# lazy imports in server.py and are NOT needed here: OMR jobs are proxied to a
+# separate omr-service via NOTECOACH_OMR_URL, and speech/recite endpoints degrade
+# gracefully. Only the always-on library + grading API needs to run on the Pi.
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+httpx>=0.27
+numpy>=1.26,<2

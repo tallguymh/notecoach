@@ -203,3 +203,15 @@ IP=<printed-ip>
 ./deploy/oci-deploy.sh "$IP"           # rsync server bundle, run setup-vm.sh twice, smoke-test
 # then in the app: Settings -> Server URL = http://$IP:8788, API key = printed key
 ```
+
+## Raspberry Pi as the API host (no Docker, no cloud account)
+
+The api-service's heavy ML deps are lazy imports, so a Pi only needs
+`fastapi uvicorn python-multipart httpx numpy` (`api-service/requirements-pi.txt`).
+OMR photo jobs still go to a separate omr-service (`NOTECOACH_OMR_URL`).
+
+```sh
+./deploy/pi-deploy.sh pi@<pi-ip>      # from your Mac; Pi must allow SSH key/password login
+# phone (same WiFi) -> Settings -> Server URL = http://<pi-ip>:8788, key = printed
+# public HTTPS for the CAC entry: on the Pi: cloudflared tunnel --url http://127.0.0.1:8788
+```
