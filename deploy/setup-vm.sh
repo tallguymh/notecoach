@@ -57,7 +57,17 @@ if [ -f deploy/.env ] && grep -q '^CLOUDFLARE_TUNNEL_TOKEN=.\+' deploy/.env; the
   echo "Cloudflare tunnel token found — starting tunnel; port 8788 stays localhost-only."
 fi
 
-# 4. Build & start ----------------------------------------------------------
+# 4. Swap (matters on 1 GB E2.1.Micro Always-Free shapes) -------------------
+if ! swapon --show | grep -q '/swapfile'; then
+  if [ ! -f /swapfile ]; then
+    sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile
+  fi
+  sudo swapon /swapfile || true
+  grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+  echo "2G swap enabled"
+fi
+
+# 5. Build & start ----------------------------------------------------------
 echo "Building images (first build takes several minutes)..."
 docker compose $COMPOSE up -d --build
 docker compose $COMPOSE ps
