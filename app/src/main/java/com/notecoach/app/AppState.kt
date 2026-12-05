@@ -66,7 +66,24 @@ class AppState(context: Context) {
             .apply()
     }
 
-    fun apiClient(): com.notecoach.app.net.ApiClient = com.notecoach.app.net.ApiClient(apiUrl, apiKey)
+    // One cached client per (url, key): the client holds the demo server's
+    // single-session id, so recreating it per call would re-acquire a new
+    // session every time and lock itself out (server answers 409 in_use).
+    private var cachedClient: com.notecoach.app.net.ApiClient? = null
+    private var cachedUrl: String = "\u0000"
+    private var cachedKey: String = "\u0000"
+
+    fun apiClient(): com.notecoach.app.net.ApiClient {
+        val url = apiUrl
+        val key = apiKey
+        val c = cachedClient
+        if (c != null && cachedUrl == url && cachedKey == key) return c
+        val fresh = com.notecoach.app.net.ApiClient(url, key)
+        cachedClient = fresh
+        cachedUrl = url
+        cachedKey = key
+        return fresh
+    }
 
     /** True if [id] was fetched from (and remains editable on) the cloud library. */
     fun isCloud(id: String): Boolean = repository.isCloud(id)
