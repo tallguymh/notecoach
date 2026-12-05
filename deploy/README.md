@@ -267,3 +267,12 @@ ssh pi@192.168.1.245
 zrok enable <token>              # token from zrok.io
 ./deploy/pi-zrok.sh notecoach    # reserves https://notecoach.share.zrok.io -> :8788, as a service
 ```
+
+### Public URL via zrok v2 (no domain needed) — ACTIVE SETUP
+
+```sh
+ssh pi@192.168.1.245
+# zrok2 binary as /usr/local/bin/zrok, account enabled (zrok enable <token>)
+./deploy/pi-zrok.sh        # systemd service: zrok share public --headless http://127.0.0.1:8788
+# share URL: grep shares.zrok.io ~/zrok-share.log   e.g. https://18vaht8ejbgp.shares.zrok.io
+```
