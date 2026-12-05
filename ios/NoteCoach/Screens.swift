@@ -116,7 +116,7 @@ struct LibraryScreen: View {
         syncing = true
         syncMessage = nil
         do {
-            let api = ApiClient(baseUrl: Defaults.shared.apiUrl, apiKey: Defaults.shared.apiKey)
+            let api = ApiClient(baseUrl: Defaults.shared.apiUrl, apiKey: Defaults.shared.apiKey, deviceId: SettingsStore.deviceId)
             let remote = try await api.songs()
             var added = 0
             for s in remote {

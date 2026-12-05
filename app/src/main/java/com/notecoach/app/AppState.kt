@@ -73,12 +73,19 @@ class AppState(context: Context) {
     private var cachedUrl: String = "\u0000"
     private var cachedKey: String = "\u0000"
 
+    /** Stable id for this install, persisted across process restarts. Sent on
+     *  session acquire so a restarted app re-attaches to its own demo slot. */
+    val deviceId: String by lazy {
+        prefs.getString("device_id", null) ?: java.util.UUID.randomUUID().toString()
+            .also { prefs.edit().putString("device_id", it).apply() }
+    }
+
     fun apiClient(): com.notecoach.app.net.ApiClient {
         val url = apiUrl
         val key = apiKey
         val c = cachedClient
         if (c != null && cachedUrl == url && cachedKey == key) return c
-        val fresh = com.notecoach.app.net.ApiClient(url, key)
+        val fresh = com.notecoach.app.net.ApiClient(url, key, deviceId)
         cachedClient = fresh
         cachedUrl = url
         cachedKey = key

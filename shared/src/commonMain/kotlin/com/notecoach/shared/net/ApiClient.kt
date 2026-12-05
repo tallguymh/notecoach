@@ -96,7 +96,13 @@ class ApiException(message: String, val code: Int) : Exception(message)
  * HTTP transport is expect/actual (androidMain: HttpURLConnection,
  * iosMain: NSURLSession); JSON parsing is kotlinx.serialization.
  */
-class ApiClient(val baseUrl: String, val apiKey: String) {
+class ApiClient(
+    val baseUrl: String,
+    val apiKey: String,
+    /** Stable per-install id (persisted by the app), sent on session acquire so a
+     *  restarted app re-attaches to the demo slot it owns instead of 409-ing itself. */
+    val deviceId: String = "app",
+) {
 
     private val root = normalizeBaseUrl(baseUrl)
 
@@ -125,7 +131,8 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
     }
 
     private suspend fun acquireSession(): String? = try {
-        val o = parseObject(httpPostJson(url("/v1/session"), apiKey, """{"device":"app"}"""))
+        val dev = deviceId.replace("\\", "\\\\").replace("\"", "\\\"")
+        val o = parseObject(httpPostJson(url("/v1/session"), apiKey, """{"device":"$dev"}"""))
         o.strOrNull("session_id")?.takeIf { it.isNotEmpty() }
     } catch (e: ApiException) {
         if (e.code == 409) null else throw e

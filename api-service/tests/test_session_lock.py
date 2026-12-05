@@ -116,3 +116,19 @@ def test_idle_session_expires(client, lock_on):
 def test_session_endpoints_require_key(client, lock_on):
     assert client.post("/v1/session", json={}).status_code == 401
     assert client.post("/v1/session/release").status_code == 401
+
+
+def test_same_device_reacquire_keeps_slot(client, lock_on):
+    """An app process restart must not lock out its own device: the same stable
+    device id re-acquires the slot it already owns (same session id, 200)."""
+    r = client.post("/v1/session", headers=HEADERS, json={"device": "phone A"})
+    sid_a = r.json()["session_id"]
+    assert sid_a
+    # restart: same device id -> 200 with the SAME session, not 409
+    r2 = client.post("/v1/session", headers=HEADERS, json={"device": "phone A"})
+    assert r2.status_code == 200
+    assert r2.json()["session_id"] == sid_a
+    # a different device is still refused
+    assert client.post("/v1/session", headers=HEADERS, json={"device": "phone B"}).status_code == 409
+    # and the original session still works
+    assert client.get("/v1/songs", headers={**HEADERS, "X-Session-Id": sid_a}).status_code == 200

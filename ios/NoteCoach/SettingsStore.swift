@@ -31,7 +31,17 @@ final class SettingsStore: ObservableObject {
         }
     }
 
+    /// Stable per-install id (persisted), so a restarted app re-attaches to the
+    /// demo session slot it owns instead of being refused as "another device".
+    static var deviceId: String {
+        let d = UserDefaults.standard
+        if let existing = d.string(forKey: "device_id") { return existing }
+        let id = UUID().uuidString
+        d.set(id, forKey: "device_id")
+        return id
+    }
+
     func apiClient() -> ApiClient {
-        ApiClient(baseUrl: apiUrl, apiKey: apiKey)
+        ApiClient(baseUrl: apiUrl, apiKey: apiKey, deviceId: SettingsStore.deviceId)
     }
 }

@@ -227,6 +227,11 @@ def _session_acquire(device: str = "") -> str:
         now = time.time()
         cur = _active_session["id"]
         if cur and (now - _active_session["last_seen"]) < SESSION_TTL:
+            if device and device == _active_session["device"]:
+                # Same device re-attaching (app restarted / new process): hand back
+                # the slot it already owns instead of locking it out with 409.
+                _active_session["last_seen"] = now
+                return cur
             raise HTTPException(status_code=409, detail="in_use",
                                 headers={"X-Session-Id": cur})
         sid = uuid.uuid4().hex[:16]
