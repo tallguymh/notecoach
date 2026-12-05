@@ -259,3 +259,11 @@ ssh pi@192.168.1.245
 ./pi-tunnel-named.sh <domain>     # e.g. ./pi-tunnel-named.sh example.tech
 # -> app Settings -> Server URL = https://api.<domain>   (stable across reboots)
 ```
+
+### Public URL via zrok (no domain needed)
+
+```sh
+ssh pi@192.168.1.245
+zrok enable <token>              # token from zrok.io
+./deploy/pi-zrok.sh notecoach    # reserves https://notecoach.share.zrok.io -> :8788, as a service
+```
