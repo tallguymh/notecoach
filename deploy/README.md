@@ -276,3 +276,13 @@ ssh pi@192.168.1.245
 ./deploy/pi-zrok.sh        # systemd service: zrok share public --headless http://127.0.0.1:8788
 # share URL: grep shares.zrok.io ~/zrok-share.log   e.g. https://18vaht8ejbgp.shares.zrok.io
 ```
+
+## Small cloud VM (2 vCPU / 2 GB / 16 GB) as the API host
+
+No Docker needed — the lean api-service fits easily:
+
+```sh
+./deploy/vm-lean-deploy.sh <user@vm-ip> [zrok-share-name]
+# then on the VM once: zrok enable <token> && sudo systemctl start zrok-share
+# public URL: https://<name>.shares.zrok.io   (from ~/notecoach/zrok-share.log)
+```

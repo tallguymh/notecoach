@@ -241,7 +241,12 @@ async def require_auth(request: Request) -> None:
 
 
 async def require_session(request: Request) -> None:
-    """Enforce the single-session lock on every /v1/* endpoint except /v1/session."""
+    """Enforce the single-session lock on every /v1/* endpoint except /v1/session.
+
+    Sessions are ONLY created by POST /v1/session — never implicitly here —
+    otherwise a client whose first request auto-took the slot would lock itself
+    out on its second request (it never learned the auto-assigned id).
+    """
     if not SINGLE_SESSION:
         return
     with _sess_lock:
@@ -250,16 +255,14 @@ async def require_session(request: Request) -> None:
         if cur and (now - _active_session["last_seen"]) >= SESSION_TTL:
             _active_session.update(id=None, last_seen=0.0)  # expired: free the slot
             cur = None
-        if cur is None:
-            sid = uuid.uuid4().hex[:16]  # first caller takes the slot
-            _active_session.update(id=sid, last_seen=now)
-            request.state.session_id = sid
-            return
-        _active_session["last_seen"] = now
+    if cur is None:
+        raise HTTPException(status_code=423, detail="no_session")
     sid = request.headers.get("X-Session-Id", "")
     if sid != cur:
         raise HTTPException(status_code=423, detail="in_use",
                             headers={"X-Session-Id": cur})
+    with _sess_lock:
+        _active_session["last_seen"] = time.time()  # heartbeat on valid use
     request.state.session_id = cur
 
 

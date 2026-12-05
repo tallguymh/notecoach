@@ -59,12 +59,17 @@ def test_lock_off_by_default(client):
     assert client.get("/v1/references", headers=HEADERS).status_code == 200
 
 
-def test_first_client_auto_acquires_and_second_is_locked_out(client, lock_on):
-    r1 = client.get("/v1/songs", headers=HEADERS)
-    assert r1.status_code == 200
-    sid = server._active_session["id"]
+def test_no_implicit_session_and_second_is_locked_out(client, lock_on):
+    # with no active session, API calls get 423 no_session (client must acquire
+    # explicitly — implicit acquire would self-lock the first client)
+    r0 = client.get("/v1/songs", headers=HEADERS)
+    assert r0.status_code == 423
+    assert r0.json()["detail"] == "no_session"
+    # acquire takes the slot
+    r1 = client.post("/v1/session", headers=HEADERS, json={"device": "phone A"})
+    sid = r1.json()["session_id"]
     assert sid
-    # same session continues fine
+    # holder continues fine
     assert client.get("/v1/songs", headers={**HEADERS, "X-Session-Id": sid}).status_code == 200
     # a different session id is rejected
     r2 = client.get("/v1/songs", headers={**HEADERS, "X-Session-Id": "someone-else"})
