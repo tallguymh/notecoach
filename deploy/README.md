@@ -248,3 +248,14 @@ sudo systemctl enable --now cloudflared-quick      # unit written by deploy/pi-s
 ```
 
 The app can then use the `https://…trycloudflare.com` URL from anywhere (cellular included).
+
+### Stable public URL on the Pi (named tunnel + your own domain)
+
+```sh
+# 1. register the free domain, add it to Cloudflare (set its nameservers)
+# 2. on the Pi:
+ssh pi@192.168.1.245
+~/cloudflared tunnel login        # open the printed URL in a browser, authorize
+./pi-tunnel-named.sh <domain>     # e.g. ./pi-tunnel-named.sh example.tech
+# -> app Settings -> Server URL = https://api.<domain>   (stable across reboots)
+```
