@@ -11,14 +11,16 @@ class AppState(context: Context) {
     val tuning = TuningRepository(context.applicationContext.filesDir)
     private val prefs = context.applicationContext.getSharedPreferences("notecoach", Context.MODE_PRIVATE)
 
-    // No compiled-in server URL or key: the user enters their own in Settings,
-    // so the shipped app cannot grant access to anyone's self-hosted server.
+    // Defaults are empty in the public build (no compiled-in server URL or key,
+    // so the shipped app cannot grant access to anyone's self-hosted server).
+    // Personal builds can pre-fill them at compile time with:
+    //   ./gradlew :app:assembleDebug -PnotecoachApiUrl=... -PnotecoachApiKey=...
     var apiUrl: String
-        get() = prefs.getString("api_url", "") ?: ""
+        get() = prefs.getString("api_url", BuildConfig.DEFAULT_API_URL) ?: BuildConfig.DEFAULT_API_URL
         set(value) = prefs.edit().putString("api_url", value.trim().trimEnd('/')).apply()
 
     var apiKey: String
-        get() = prefs.getString("api_key", "") ?: ""
+        get() = prefs.getString("api_key", BuildConfig.DEFAULT_API_KEY) ?: BuildConfig.DEFAULT_API_KEY
         set(value) = prefs.edit().putString("api_key", value.trim()).apply()
 
     /** Remembered song title, pre-filled on the import screen. */

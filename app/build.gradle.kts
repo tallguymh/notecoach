@@ -14,6 +14,10 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "0.2.1"
+        // Empty by default (public build). Personal builds may pass
+        // -PnotecoachApiUrl=... -PnotecoachApiKey=... — never commit real values.
+        buildConfigField("String", "DEFAULT_API_URL", "\"${project.findProperty("notecoachApiUrl") ?: ""}\"")
+        buildConfigField("String", "DEFAULT_API_KEY", "\"${project.findProperty("notecoachApiKey") ?: ""}\"")
     }
 
     buildTypes {
@@ -31,6 +35,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
