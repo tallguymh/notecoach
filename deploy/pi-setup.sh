@@ -25,7 +25,7 @@ After=network.target
 [Service]
 Type=simple
 User=$USER
-WorkingDirectory=$APP_DIR
+WorkingDirectory=$APP_DIR/api-service
 EnvironmentFile=$APP_DIR/.env
 ExecStart=$APP_DIR/.venv/bin/uvicorn server:app --host 0.0.0.0 --port 8788
 Restart=always

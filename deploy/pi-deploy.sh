@@ -18,7 +18,7 @@ ssh -o ConnectTimeout=30 "$PI" 'mkdir -p ~/notecoach'
 tar cz -C "$REPO" api-service prototype deploy/pi-setup.sh | ssh -o ConnectTimeout=30 "$PI" 'tar xz -C ~/notecoach && chmod +x ~/notecoach/deploy/pi-setup.sh'
 
 echo "== running setup on the Pi (installs venv, systemd service) =="
-ssh -t "$PI" 'cd ~/notecoach && bash pi-setup.sh'
+ssh -t "$PI" 'cd ~/notecoach && bash deploy/pi-setup.sh'
 
 PI_IP=$(ssh "$PI" 'hostname -I | awk "{print \$1}"')
 KEY=$(ssh "$PI" 'grep NOTECOACH_API_KEY ~/notecoach/.env | cut -d= -f2-')
