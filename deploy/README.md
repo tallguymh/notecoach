@@ -235,3 +235,16 @@ key_file=/Users/matt/.oci/newaccount_api_key.pem
 
 Then: `OCI_CLI_PROFILE=NEWACCOUNT ./deploy/oci-launch.sh` — it builds the VCN stack
 in that region automatically and prints the public IP.
+
+### Public HTTPS for the Pi (Cloudflare quick tunnel)
+
+```sh
+# on the Pi:
+curl -fsSL -o ~/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64 && chmod +x ~/cloudflared
+# run once to get the URL:
+~/cloudflared tunnel --url http://127.0.0.1:8788    # prints https://<random>.trycloudflare.com
+# persistent (survives reboots; URL changes on restart unless you use a named tunnel + your own domain):
+sudo systemctl enable --now cloudflared-quick      # unit written by deploy/pi-setup docs
+```
+
+The app can then use the `https://…trycloudflare.com` URL from anywhere (cellular included).
