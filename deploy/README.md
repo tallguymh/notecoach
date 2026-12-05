@@ -273,8 +273,9 @@ zrok enable <token>              # token from zrok.io
 ```sh
 ssh pi@192.168.1.245
 # zrok2 binary as /usr/local/bin/zrok, account enabled (zrok enable <token>)
-./deploy/pi-zrok.sh        # systemd service: zrok share public --headless http://127.0.0.1:8788
-# share URL: grep shares.zrok.io ~/zrok-share.log   e.g. https://18vaht8ejbgp.shares.zrok.io
+./deploy/pi-zrok.sh        # systemd service: zrok share public --headless -n public:notecoach-demo http://127.0.0.1:8788
+# STABLE share URL (name reserved in the public namespace, survives reboots):
+# https://notecoach-demo.shares.zrok.io   (also in ~/zrok-share.log)
 ```
 
 ## Small cloud VM (2 vCPU / 2 GB / 16 GB) as the API host
