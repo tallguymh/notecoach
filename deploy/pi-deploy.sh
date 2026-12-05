@@ -15,7 +15,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "== copying code to $PI (tar over ssh — survives flaky links) =="
 ssh -o ConnectTimeout=30 "$PI" 'mkdir -p ~/notecoach'
-tar cz -C "$REPO" api-service prototype deploy/pi-setup.sh | ssh -o ConnectTimeout=30 "$PI" 'tar xz -C ~/notecoach && chmod +x ~/notecoach/deploy/pi-setup.sh'
+tar cz --exclude='._*' --exclude='.DS_Store' -C "$REPO" api-service prototype deploy/pi-setup.sh | ssh -o ConnectTimeout=30 "$PI" 'tar xz -C ~/notecoach && chmod +x ~/notecoach/deploy/pi-setup.sh'
 
 echo "== running setup on the Pi (installs venv, systemd service) =="
 ssh -t "$PI" 'cd ~/notecoach && bash deploy/pi-setup.sh'

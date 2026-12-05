@@ -838,7 +838,10 @@ def _speech(name: str) -> dict:
         path = SPEECHES_DIR / f"{name}.json"
         if not path.exists():
             raise HTTPException(status_code=404, detail=f"unknown speech: {name}")
-        _speech_cache[name] = json.loads(path.read_text())
+        try:
+            _speech_cache[name] = json.loads(path.read_text())
+        except Exception as exc:  # noqa: BLE001 -- corrupt fixture -> 404, not a bare 500
+            raise HTTPException(status_code=404, detail=f"unknown speech: {name}") from exc
     return _speech_cache[name]
 
 
@@ -945,7 +948,12 @@ async def speeches(request: Request):
     out = []
     if SPEECHES_DIR.exists():
         for f in sorted(SPEECHES_DIR.glob("*.json")):
-            data = json.loads(f.read_text())
+            if f.name.startswith("._"):
+                continue  # macOS AppleDouble metadata file, not data
+            try:
+                data = json.loads(f.read_text())
+            except Exception:  # noqa: BLE001 -- a corrupt fixture must not 500 the listing
+                continue
             lines = data.get("lines", [])
             out.append({
                 "id": data.get("id", f.stem),

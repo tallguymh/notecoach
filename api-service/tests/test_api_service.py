@@ -185,6 +185,30 @@ def test_reference_and_speech_lists(client):
     assert client.get("/v1/speeches", headers=HEADERS).status_code == 200
 
 
+def test_speech_list_skips_appledouble_and_corrupt_files(client, monkeypatch, tmp_path):
+    """Regression: macOS AppleDouble `._*.json` metadata files (binary) landing in
+    the fixtures dir made GET /v1/speeches raise UnicodeDecodeError -> 500."""
+    (tmp_path / "gettysburg_open.json").write_text(
+        '{"id": "gettysburg_open", "title": "Gettysburg", "lines": ["Four score"]}')
+    (tmp_path / "._gettysburg_open.json").write_bytes(b"\x00\x05\x16\x07\xa3binaryappledouble")
+    (tmp_path / "corrupt.json").write_bytes(b"\xa3 not utf-8, not json")
+    monkeypatch.setattr(server, "SPEECHES_DIR", tmp_path)
+    r = client.get("/v1/speeches", headers=HEADERS)
+    assert r.status_code == 200
+    ids = [s["id"] for s in r.json()["speeches"]]
+    assert ids == ["gettysburg_open"]
+
+
+def test_speech_detail_corrupt_file_is_404_not_500(client, monkeypatch, tmp_path):
+    (tmp_path / "broken.json").write_bytes(b"\xa3 not utf-8")
+    monkeypatch.setattr(server, "SPEECHES_DIR", tmp_path)
+    monkeypatch.setattr(server, "_speech_cache", {})
+    r = client.post("/v1/recite", headers=HEADERS,
+                    files={"file": ("a.wav", b"RIFF", "audio/wav")},
+                    data={"speech": "broken"})
+    assert r.status_code == 404
+
+
 # ------------------------- durable store (Postgres) -------------------------
 
 class _FakeCur:

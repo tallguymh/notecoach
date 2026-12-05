@@ -21,6 +21,7 @@ deploy/.env
 .idea/
 *.iml
 .DS_Store
+._*
 xcuserdata/
 
 # Generated Xcode project (regenerate with `cd ios && xcodegen generate`)

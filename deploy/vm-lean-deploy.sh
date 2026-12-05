@@ -13,7 +13,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "== copying code to $VM =="
 ssh -o ConnectTimeout=30 "$VM" 'mkdir -p ~/notecoach'
-tar cz -C "$REPO" api-service prototype deploy/vm-lean-setup.sh 2>/dev/null | ssh -o ConnectTimeout=30 "$VM" 'tar xz -C ~/notecoach'
+tar cz --exclude='._*' --exclude='.DS_Store' -C "$REPO" api-service prototype deploy/vm-lean-setup.sh 2>/dev/null | ssh -o ConnectTimeout=30 "$VM" 'tar xz -C ~/notecoach'
 
 echo "== running setup on the VM =="
 ssh -t "$VM" "cd ~/notecoach && bash deploy/vm-lean-setup.sh '$NAME'"
