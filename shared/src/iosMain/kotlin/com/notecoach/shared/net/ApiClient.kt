@@ -28,32 +28,35 @@ private val sharedSession: NSURLSession by lazy {
     NSURLSession.sessionWithConfiguration(NSURLSessionConfiguration.defaultSessionConfiguration)
 }
 
-internal actual suspend fun httpGet(url: String, apiKey: String): String {
+internal actual suspend fun httpGet(url: String, apiKey: String, sessionId: String?): String {
     val request = NSMutableURLRequest.requestWithURL(
         NSURL.URLWithString(url) ?: throw ApiException("Bad URL: $url", 0),
     )
     request.setHTTPMethod("GET")
     request.setValue(apiKey, forHTTPHeaderField = "X-API-Key")
+    sessionId?.let { request.setValue(it, forHTTPHeaderField = "X-Session-Id") }
     request.setValue("application/json", forHTTPHeaderField = "Accept")
     return perform(request)
 }
 
-internal actual suspend fun httpGetBytes(url: String, apiKey: String): ByteArray {
+internal actual suspend fun httpGetBytes(url: String, apiKey: String, sessionId: String?): ByteArray {
     val request = NSMutableURLRequest.requestWithURL(
         NSURL.URLWithString(url) ?: throw ApiException("Bad URL: $url", 0),
     )
     request.setHTTPMethod("GET")
     request.setValue(apiKey, forHTTPHeaderField = "X-API-Key")
+    sessionId?.let { request.setValue(it, forHTTPHeaderField = "X-Session-Id") }
     return performBytes(request)
 }
 
 internal actual suspend fun httpPostMultipart(
     url: String,
     apiKey: String,
+    sessionId: String?,
     contentType: String,
     body: ByteArray,
 ): String {
-    val request = baseRequest(url, apiKey, contentType)
+    val request = baseRequest(url, apiKey, contentType, sessionId)
     request.setHTTPMethod("POST")
     request.HTTPBody = body.toNSData()
     return perform(request)
@@ -62,32 +65,42 @@ internal actual suspend fun httpPostMultipart(
 internal actual suspend fun httpPutMultipart(
     url: String,
     apiKey: String,
+    sessionId: String?,
     contentType: String,
     body: ByteArray,
 ): String {
-    val request = baseRequest(url, apiKey, contentType)
+    val request = baseRequest(url, apiKey, contentType, sessionId)
     request.setHTTPMethod("PUT")
     request.HTTPBody = body.toNSData()
     return perform(request)
 }
 
-internal actual suspend fun httpDelete(url: String, apiKey: String): String {
+internal actual suspend fun httpDelete(url: String, apiKey: String, sessionId: String?): String {
     val request = NSMutableURLRequest.requestWithURL(
         NSURL.URLWithString(url) ?: throw ApiException("Bad URL: $url", 0),
     )
     request.setHTTPMethod("DELETE")
     request.setValue(apiKey, forHTTPHeaderField = "X-API-Key")
+    sessionId?.let { request.setValue(it, forHTTPHeaderField = "X-Session-Id") }
     return perform(request)
 }
 
-private fun baseRequest(url: String, apiKey: String, contentType: String): NSMutableURLRequest {
+private fun baseRequest(url: String, apiKey: String, contentType: String, sessionId: String? = null): NSMutableURLRequest {
     val request = NSMutableURLRequest.requestWithURL(
         NSURL.URLWithString(url) ?: throw ApiException("Bad URL: $url", 0),
     )
     request.setValue(apiKey, forHTTPHeaderField = "X-API-Key")
+    sessionId?.let { request.setValue(it, forHTTPHeaderField = "X-Session-Id") }
     request.setValue(contentType, forHTTPHeaderField = "Content-Type")
     request.setValue("application/json", forHTTPHeaderField = "Accept")
     return request
+}
+
+internal actual suspend fun httpPostJson(url: String, apiKey: String, body: String): String {
+    val request = baseRequest(url, apiKey, "application/json")
+    request.setHTTPMethod("POST")
+    request.HTTPBody = body.encodeToByteArray().toNSData()
+    return perform(request)
 }
 
 private suspend fun perform(request: NSURLRequest): String =

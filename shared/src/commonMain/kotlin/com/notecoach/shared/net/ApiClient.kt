@@ -100,6 +100,37 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
 
     private val root = normalizeBaseUrl(baseUrl)
 
+    /**
+     * Session id for servers running in single-active-session demo mode
+     * (`NOTECOACH_SINGLE_SESSION=1`). Null on open servers; acquired lazily
+     * from `POST /v1/session` when the server answers 423.
+     */
+    private var sessionId: String? = null
+
+    /**
+     * Runs [block] with the current session id; on HTTP 423 (demo single-session
+     * lock held by another device) tries to acquire the session once and retries.
+     * Throws a friendly [ApiException] when another device holds the lock.
+     */
+    private suspend fun <T> withSession(block: suspend (String?) -> T): T {
+        try {
+            return block(sessionId)
+        } catch (e: ApiException) {
+            if (e.code != 423) throw e
+            val sid = acquireSession() ?: throw ApiException(
+                "NoteCoach is in use on another device — try again in a moment", 423)
+            sessionId = sid
+            return block(sid)
+        }
+    }
+
+    private suspend fun acquireSession(): String? = try {
+        val o = parseObject(httpPostJson(url("/v1/session"), apiKey, """{"device":"app"}"""))
+        o.strOrNull("session_id")?.takeIf { it.isNotEmpty() }
+    } catch (e: ApiException) {
+        if (e.code == 409) null else throw e
+    }
+
     /** True when a server URL is set (after normalization). */
     val isConfigured: Boolean get() = root.isNotEmpty()
 
@@ -204,7 +235,7 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
             },
         )
         val o = parseObject(
-            httpPostMultipart(url("/v1/songs/quality"), apiKey, "multipart/form-data; boundary=$boundary", body)
+            withSession { httpPostMultipart(url("/v1/songs/quality"), apiKey, it, "multipart/form-data; boundary=$boundary", body) }
         )
         return o.array("verdicts").mapNotNull { e ->
             val j = e as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
@@ -229,7 +260,7 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
                 MultipartFile("files", name, "image/png", bytes)
             },
         )
-        val o = parseObject(httpPostMultipart(url("/v1/songs"), apiKey, "multipart/form-data; boundary=$boundary", body))
+        val o = parseObject(withSession { httpPostMultipart(url("/v1/songs"), apiKey, it, "multipart/form-data; boundary=$boundary", body) })
         return o.strOr("job_id", "")
     }
 
@@ -261,7 +292,7 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
 
     /** Ask the server to stop a background conversion (takes effect between pages). */
     suspend fun cancelSongJob(jobId: String) {
-        httpGet(url("/v1/jobs/$jobId/cancel"), apiKey)
+        withSession { httpGet(url("/v1/jobs/$jobId/cancel"), apiKey, it) }
     }
 
     suspend fun cloudSong(id: String): CloudSong {
@@ -293,22 +324,22 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
             fields = listOf("bpm" to bpm.toString()),
             files = listOf(MultipartFile("file", "song.mid", "audio/midi", midi)),
         )
-        httpPutMultipart(url("/v1/songs/$id"), apiKey, "multipart/form-data; boundary=$boundary", body)
+        withSession { httpPutMultipart(url("/v1/songs/$id"), apiKey, it, "multipart/form-data; boundary=$boundary", body) }
     }
 
     suspend fun deleteSong(id: String) {
-        httpDelete(url("/v1/songs/$id"), apiKey)
+        withSession { httpDelete(url("/v1/songs/$id"), apiKey, it) }
     }
 
     /** Change a library song's title on the server. */
     suspend fun renameSong(id: String, title: String) {
         val boundary = "----NotecoachBoundary"
         val body = buildMultipartMany(boundary, fields = listOf("title" to title), files = emptyList())
-        httpPostMultipart(url("/v1/songs/$id/rename"), apiKey, "multipart/form-data; boundary=$boundary", body)
+        withSession { httpPostMultipart(url("/v1/songs/$id/rename"), apiKey, it, "multipart/form-data; boundary=$boundary", body) }
     }
 
     suspend fun downloadSongMidi(id: String): ByteArray =
-        httpGetBytes(url("/v1/songs/$id/midi"), apiKey)
+        withSession { httpGetBytes(url("/v1/songs/$id/midi"), apiKey, it) }
 
     // ----- serialization helpers -----
 
@@ -378,7 +409,7 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
     // ----- HTTP -----
 
     private suspend fun getObject(path: String): JsonObject {
-        val text = httpGet(url(path), apiKey)
+        val text = withSession { httpGet(url(path), apiKey, it) }
         return Json.parseToJsonElement(text).jsonObject
     }
 
@@ -386,12 +417,15 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
         val boundary = "----NotecoachBoundary"
         val body = buildMultipart(boundary, file.name, file.readBytes(), field.first, field.second)
         return parseObject(
-            httpPostMultipart(
-                url(path),
-                apiKey,
-                "multipart/form-data; boundary=$boundary",
-                body,
-            ),
+            withSession {
+                httpPostMultipart(
+                    url(path),
+                    apiKey,
+                    it,
+                    "multipart/form-data; boundary=$boundary",
+                    body,
+                )
+            },
         )
     }
 
@@ -454,15 +488,16 @@ class ApiClient(val baseUrl: String, val apiKey: String) {
 }
 
 /** Raw HTTP GET returning the response body as UTF-8 text. */
-internal expect suspend fun httpGet(url: String, apiKey: String): String
+internal expect suspend fun httpGet(url: String, apiKey: String, sessionId: String?): String
 
 /** Raw HTTP GET returning the response body as bytes. */
-internal expect suspend fun httpGetBytes(url: String, apiKey: String): ByteArray
+internal expect suspend fun httpGetBytes(url: String, apiKey: String, sessionId: String?): ByteArray
 
 /** Raw multipart HTTP POST with an `X-API-Key` header. */
 internal expect suspend fun httpPostMultipart(
     url: String,
     apiKey: String,
+    sessionId: String?,
     contentType: String,
     body: ByteArray,
 ): String
@@ -471,9 +506,13 @@ internal expect suspend fun httpPostMultipart(
 internal expect suspend fun httpPutMultipart(
     url: String,
     apiKey: String,
+    sessionId: String?,
     contentType: String,
     body: ByteArray,
 ): String
 
+/** Raw JSON HTTP POST with an `X-API-Key` header. */
+internal expect suspend fun httpPostJson(url: String, apiKey: String, body: String): String
+
 /** Raw HTTP DELETE with an `X-API-Key` header. */
-internal expect suspend fun httpDelete(url: String, apiKey: String): String
+internal expect suspend fun httpDelete(url: String, apiKey: String, sessionId: String?): String

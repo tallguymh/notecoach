@@ -212,6 +212,84 @@ async def require_key(request: Request) -> None:
         raise HTTPException(status_code=401, detail="invalid or missing X-API-Key")
 
 
+# ----- single-active-session lock (demo mode) -------------------------------
+# Enabled with NOTECOACH_SINGLE_SESSION=1. While enabled, only one client
+# session may use the API at a time; others get 423 {"detail":"in_use"}.
+# The active session expires after NOTECOACH_SESSION_TTL seconds of silence.
+SINGLE_SESSION = os.environ.get("NOTECOACH_SINGLE_SESSION", "") == "1"
+SESSION_TTL = float(os.environ.get("NOTECOACH_SESSION_TTL", "180"))
+_sess_lock = threading.Lock()
+_active_session: dict = {"id": None, "last_seen": 0.0, "device": ""}
+
+
+def _session_acquire(device: str = "") -> str:
+    with _sess_lock:
+        now = time.time()
+        cur = _active_session["id"]
+        if cur and (now - _active_session["last_seen"]) < SESSION_TTL:
+            raise HTTPException(status_code=409, detail="in_use",
+                                headers={"X-Session-Id": cur})
+        sid = uuid.uuid4().hex[:16]
+        _active_session.update(id=sid, last_seen=now, device=device)
+        return sid
+
+
+async def require_auth(request: Request) -> None:
+    """API key + (in demo single-session mode) the active-session check."""
+    await require_key(request)
+    await require_session(request)
+
+
+async def require_session(request: Request) -> None:
+    """Enforce the single-session lock on every /v1/* endpoint except /v1/session."""
+    if not SINGLE_SESSION:
+        return
+    with _sess_lock:
+        cur = _active_session["id"]
+        now = time.time()
+        if cur and (now - _active_session["last_seen"]) >= SESSION_TTL:
+            _active_session.update(id=None, last_seen=0.0)  # expired: free the slot
+            cur = None
+        if cur is None:
+            sid = uuid.uuid4().hex[:16]  # first caller takes the slot
+            _active_session.update(id=sid, last_seen=now)
+            request.state.session_id = sid
+            return
+        _active_session["last_seen"] = now
+    sid = request.headers.get("X-Session-Id", "")
+    if sid != cur:
+        raise HTTPException(status_code=423, detail="in_use",
+                            headers={"X-Session-Id": cur})
+    request.state.session_id = cur
+
+
+@app.post("/v1/session")
+async def session_endpoint(request: Request, body: dict | None = None) -> dict:
+    await require_key(request)
+    device = (body or {}).get("device", "") if isinstance(body, dict) else ""
+    if not SINGLE_SESSION:
+        return {"session_id": "", "single_session": False}
+    try:
+        sid = _session_acquire(device)
+    except HTTPException as e:
+        return JSONResponse(status_code=409, content={"detail": "in_use"},
+                            headers=e.headers)
+    return {"session_id": sid, "single_session": True, "ttl": SESSION_TTL}
+
+
+@app.post("/v1/session/release")
+async def session_release(request: Request) -> dict:
+    await require_key(request)
+    if not SINGLE_SESSION:
+        return {"released": False}
+    with _sess_lock:
+        sid = request.headers.get("X-Session-Id", "")
+        if _active_session["id"] and sid == _active_session["id"]:
+            _active_session.update(id=None, last_seen=0.0)
+            return {"released": True}
+    return {"released": False}
+
+
 def _reference(name: str) -> list:
     """Reference note events: a library song, else a bundled fixture."""
     if name in REFERENCES:
@@ -546,7 +624,7 @@ async def check_page_quality(request: Request,
     is rejected immediately with advice, instead of after a multi-minute wait
     that ends in a silently wrong score. Returns one verdict per page.
     """
-    await require_key(request)
+    await require_auth(request)
     images = []
     for f in (files or []):
         data = f.file.read()
@@ -563,7 +641,7 @@ async def create_song_job(request: Request,
                           files: list[UploadFile] = File(None),
                           title: str = Form(None),
                           bpm: int = Form(DEFAULT_BPM)):
-    await require_key(request)
+    await require_auth(request)
     images = []
     for f in (files or []):
         data = f.file.read()
@@ -588,7 +666,7 @@ async def create_song_job(request: Request,
 
 @app.get("/v1/jobs/{job_id}")
 async def job_status(request: Request, job_id: str):
-    await require_key(request)
+    await require_auth(request)
     return _job_view(job_id)
 
 
@@ -596,7 +674,7 @@ async def job_status(request: Request, job_id: str):
 async def list_jobs(request: Request):
     """Active (pending/running) OMR jobs, so the app can show conversion progress
     even after the phone process that started the job is gone."""
-    await require_key(request)
+    await require_auth(request)
     with JOBS_LOCK:
         active = [j for j in JOBS.values() if j.get("status") in ("pending", "running")]
         active.sort(key=lambda j: j.get("created_at", 0.0))
@@ -613,7 +691,7 @@ async def list_jobs(request: Request):
 async def cancel_job(request: Request, job_id: str):
     """Ask a background OMR job to stop. Takes effect between pages (the page
     currently transcribing finishes server-side). Marks the job 'cancelled'."""
-    await require_key(request)
+    await require_auth(request)
     with JOBS_LOCK:
         job = JOBS.get(job_id)
         if job is None:
@@ -627,7 +705,7 @@ async def cancel_job(request: Request, job_id: str):
 
 @app.get("/v1/songs")
 async def list_songs(request: Request):
-    await require_key(request)
+    await require_auth(request)
     return {"songs": [{
         "id": m["id"],
         "title": m.get("title", "Untitled"),
@@ -640,7 +718,7 @@ async def list_songs(request: Request):
 
 @app.get("/v1/songs/{song_id}")
 async def get_song(request: Request, song_id: str):
-    await require_key(request)
+    await require_auth(request)
     meta, midi = _require_song(song_id)
     spans = synth.midi_spans(midi)
     beat_ms = 60000.0 / float(meta.get("bpm", DEFAULT_BPM))
@@ -668,7 +746,7 @@ async def get_song(request: Request, song_id: str):
 
 @app.get("/v1/songs/{song_id}/midi")
 async def get_song_midi(request: Request, song_id: str):
-    await require_key(request)
+    await require_auth(request)
     _, midi = _require_song(song_id)
     return Response(content=midi.read_bytes(), media_type="audio/midi")
 
@@ -677,7 +755,7 @@ async def get_song_midi(request: Request, song_id: str):
 async def update_song(request: Request, song_id: str,
                       file: UploadFile = File(...),
                       bpm: int = Form(DEFAULT_BPM)):
-    await require_key(request)
+    await require_auth(request)
     meta, _ = _require_song(song_id)
     data = file.file.read()
     if not data or data[:4] != b"MThd":
@@ -700,7 +778,7 @@ async def update_song(request: Request, song_id: str,
 
 @app.post("/v1/songs/{song_id}/rename")
 async def rename_song(request: Request, song_id: str, title: str | None = Form(None)):
-    await require_key(request)
+    await require_auth(request)
     meta, _ = _require_song(song_id)
     new_title = (title or "").strip()[:120] or "Untitled"
     meta["title"] = new_title
@@ -711,7 +789,7 @@ async def rename_song(request: Request, song_id: str, title: str | None = Form(N
 
 @app.delete("/v1/songs/{song_id}")
 async def delete_song(request: Request, song_id: str):
-    await require_key(request)
+    await require_auth(request)
     if not _ID_RE.match(song_id):
         raise HTTPException(status_code=404, detail="unknown song")
     _lib_midi_path(song_id).unlink(missing_ok=True)
@@ -854,13 +932,13 @@ async def health():
 
 @app.get("/v1/references")
 async def references(request: Request):
-    await require_key(request)
+    await require_auth(request)
     return {"references": [{"id": k, "chords": len(_reference(k))} for k in REFERENCES]}
 
 
 @app.get("/v1/speeches")
 async def speeches(request: Request):
-    await require_key(request)
+    await require_auth(request)
     out = []
     if SPEECHES_DIR.exists():
         for f in sorted(SPEECHES_DIR.glob("*.json")):
@@ -879,7 +957,7 @@ async def speeches(request: Request):
 async def recite_endpoint(request: Request,
                           file: UploadFile = File(...),
                           speech: str = Form(...)):
-    await require_key(request)
+    await require_auth(request)
     t0 = time.time()
     data = _speech(speech)
     path = _save_upload(file)
@@ -928,7 +1006,7 @@ async def recite_endpoint(request: Request,
 
 @app.post("/v1/transcribe")
 async def transcribe_endpoint(request: Request, file: UploadFile = File(...)):
-    await require_key(request)
+    await require_auth(request)
     t0 = time.time()
     path = _save_upload(file)
     try:
@@ -956,7 +1034,7 @@ async def transcribe_endpoint(request: Request, file: UploadFile = File(...)):
 async def grade_endpoint(request: Request,
                          file: UploadFile = File(...),
                          reference: str = Form(...)):
-    await require_key(request)
+    await require_auth(request)
     t0 = time.time()
     ref = _reference(reference)
     path = _save_upload(file)

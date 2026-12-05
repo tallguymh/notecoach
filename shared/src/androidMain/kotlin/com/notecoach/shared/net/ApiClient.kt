@@ -7,11 +7,12 @@ import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal actual suspend fun httpGet(url: String, apiKey: String): String = withContext(Dispatchers.IO) {
+internal actual suspend fun httpGet(url: String, apiKey: String, sessionId: String?): String = withContext(Dispatchers.IO) {
     val conn = URL(url).openConnection() as HttpURLConnection
     try {
         conn.requestMethod = "GET"
         conn.setRequestProperty("X-API-Key", apiKey)
+        sessionId?.let { conn.setRequestProperty("X-Session-Id", it) }
         conn.setRequestProperty("Accept", "application/json")
         conn.setRequestProperty("User-Agent", "NoteCoach-Android")
         conn.connectTimeout = 10_000
@@ -22,11 +23,12 @@ internal actual suspend fun httpGet(url: String, apiKey: String): String = withC
     }
 }
 
-internal actual suspend fun httpGetBytes(url: String, apiKey: String): ByteArray = withContext(Dispatchers.IO) {
+internal actual suspend fun httpGetBytes(url: String, apiKey: String, sessionId: String?): ByteArray = withContext(Dispatchers.IO) {
     val conn = URL(url).openConnection() as HttpURLConnection
     try {
         conn.requestMethod = "GET"
         conn.setRequestProperty("X-API-Key", apiKey)
+        sessionId?.let { conn.setRequestProperty("X-Session-Id", it) }
         conn.connectTimeout = 10_000
         conn.readTimeout = 60_000
         check(conn)
@@ -39,6 +41,7 @@ internal actual suspend fun httpGetBytes(url: String, apiKey: String): ByteArray
 internal actual suspend fun httpPostMultipart(
     url: String,
     apiKey: String,
+    sessionId: String?,
     contentType: String,
     body: ByteArray,
 ): String = withContext(Dispatchers.IO) {
@@ -46,6 +49,7 @@ internal actual suspend fun httpPostMultipart(
     try {
         conn.requestMethod = "POST"
         conn.setRequestProperty("X-API-Key", apiKey)
+        sessionId?.let { conn.setRequestProperty("X-Session-Id", it) }
         conn.setRequestProperty("Content-Type", contentType)
         conn.setRequestProperty("Accept", "application/json")
         conn.setRequestProperty("User-Agent", "NoteCoach-Android")
@@ -63,6 +67,7 @@ internal actual suspend fun httpPostMultipart(
 internal actual suspend fun httpPutMultipart(
     url: String,
     apiKey: String,
+    sessionId: String?,
     contentType: String,
     body: ByteArray,
 ): String = withContext(Dispatchers.IO) {
@@ -70,6 +75,7 @@ internal actual suspend fun httpPutMultipart(
     try {
         conn.requestMethod = "PUT"
         conn.setRequestProperty("X-API-Key", apiKey)
+        sessionId?.let { conn.setRequestProperty("X-Session-Id", it) }
         conn.setRequestProperty("Content-Type", contentType)
         conn.setRequestProperty("Accept", "application/json")
         conn.setRequestProperty("User-Agent", "NoteCoach-Android")
@@ -83,13 +89,31 @@ internal actual suspend fun httpPutMultipart(
     }
 }
 
-internal actual suspend fun httpDelete(url: String, apiKey: String): String = withContext(Dispatchers.IO) {
+internal actual suspend fun httpDelete(url: String, apiKey: String, sessionId: String?): String = withContext(Dispatchers.IO) {
     val conn = URL(url).openConnection() as HttpURLConnection
     try {
         conn.requestMethod = "DELETE"
         conn.setRequestProperty("X-API-Key", apiKey)
+        sessionId?.let { conn.setRequestProperty("X-Session-Id", it) }
         conn.connectTimeout = 10_000
         conn.readTimeout = 30_000
+        readResponse(conn)
+    } finally {
+        conn.disconnect()
+    }
+}
+
+internal actual suspend fun httpPostJson(url: String, apiKey: String, body: String): String = withContext(Dispatchers.IO) {
+    val conn = URL(url).openConnection() as HttpURLConnection
+    try {
+        conn.requestMethod = "POST"
+        conn.setRequestProperty("X-API-Key", apiKey)
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty("Accept", "application/json")
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 30_000
+        conn.doOutput = true
+        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         readResponse(conn)
     } finally {
         conn.disconnect()
