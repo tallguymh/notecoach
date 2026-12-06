@@ -7,6 +7,9 @@ it tells you where you are and where you were supposed to be. That last part
 is the point: the failure mode of playing from memory is connecting sections
 that were never connected, and only a teacher listening can catch it.
 
+**How it was built:** see [TIMELINE.md](TIMELINE.md) — the full production
+timeline: every phase, the real bugs found in testing, and their fixes.
+
 ## Quick start
 
 **Use it (Android):** install the APK (`app/build/outputs/apk/debug/app-debug.apk`,
