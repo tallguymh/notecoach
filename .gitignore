@@ -16,6 +16,9 @@ omr-service/jobs/
 # Secrets / local config — never commit
 deploy/.env
 *.pem
+keystore.properties
+*.jks
+*.keystore
 
 # IDE / OS
 .idea/

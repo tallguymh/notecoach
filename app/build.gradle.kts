@@ -1,12 +1,36 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
+// Release signing credentials come ONLY from the environment or a gitignored
+// keystore.properties (see .gitignore) — never hardcoded, never committed.
+//   NOTECOACH_KEYSTORE / NOTECOACH_KEYSTORE_PASSWORD / NOTECOACH_KEY_ALIAS / NOTECOACH_KEY_PASSWORD
+// or keystore.properties with keys: keystore, storePassword, keyAlias, keyPassword
+// Public builds have neither, so `release` stays unsigned there.
+val keystoreProps = Properties().also { p ->
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { p.load(it) }
+}
+fun signSetting(prop: String, env: String): String? =
+    System.getenv(env) ?: keystoreProps.getProperty(prop)
+
 android {
     namespace = "com.notecoach.app"
     compileSdk = 36
+
+    signingConfigs {
+        create("release") {
+            val ks = signSetting("keystore", "NOTECOACH_KEYSTORE") ?: return@create
+            storeFile = file(ks)
+            storePassword = signSetting("storePassword", "NOTECOACH_KEYSTORE_PASSWORD")
+            keyAlias = signSetting("keyAlias", "NOTECOACH_KEY_ALIAS")
+            keyPassword = signSetting("keyPassword", "NOTECOACH_KEY_PASSWORD")
+        }
+    }
 
     defaultConfig {
         applicationId = "com.notecoach.app"
@@ -24,6 +48,9 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (signSetting("keystore", "NOTECOACH_KEYSTORE") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
