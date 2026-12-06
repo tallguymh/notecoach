@@ -107,9 +107,10 @@ class ApiClient(
     private val root = normalizeBaseUrl(baseUrl)
 
     /**
-     * Session id for servers running in single-active-session demo mode
-     * (`NOTECOACH_SINGLE_SESSION=1`). Null on open servers; acquired lazily
-     * from `POST /v1/session` when the server answers 423.
+     * Session id for servers running the demo session lock
+     * (`NOTECOACH_SINGLE_SESSION=1`, up to `NOTECOACH_MAX_SESSIONS` slots).
+     * Null on open servers; acquired lazily from `POST /v1/session` when the
+     * server answers 423.
      */
     private var sessionId: String? = null
 

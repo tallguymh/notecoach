@@ -212,30 +212,43 @@ async def require_key(request: Request) -> None:
         raise HTTPException(status_code=401, detail="invalid or missing X-API-Key")
 
 
-# ----- single-active-session lock (demo mode) -------------------------------
-# Enabled with NOTECOACH_SINGLE_SESSION=1. While enabled, only one client
-# session may use the API at a time; others get 423 {"detail":"in_use"}.
-# The active session expires after NOTECOACH_SESSION_TTL seconds of silence.
+# ----- demo session lock ------------------------------------------------------
+# Enabled with NOTECOACH_SINGLE_SESSION=1. While enabled, at most
+# NOTECOACH_MAX_SESSIONS (default 1; 0 = unlimited) concurrent client sessions
+# may use the API; others get 409 on acquire / 423 {"detail":"in_use"} on use.
+# Sessions expire after NOTECOACH_SESSION_TTL seconds of silence.
 SINGLE_SESSION = os.environ.get("NOTECOACH_SINGLE_SESSION", "") == "1"
 SESSION_TTL = float(os.environ.get("NOTECOACH_SESSION_TTL", "180"))
+MAX_SESSIONS = int(os.environ.get("NOTECOACH_MAX_SESSIONS", "1"))
 _sess_lock = threading.Lock()
-_active_session: dict = {"id": None, "last_seen": 0.0, "device": ""}
+_active_sessions: dict[str, dict] = {}  # sid -> {"last_seen": float, "device": str}
+
+
+def _expire_sessions(now: float) -> None:
+    """Drop idle-expired sessions. Caller must hold _sess_lock."""
+    stale = [sid for sid, s in _active_sessions.items()
+             if now - s["last_seen"] >= SESSION_TTL]
+    for sid in stale:
+        _active_sessions.pop(sid, None)
 
 
 def _session_acquire(device: str = "") -> str:
     with _sess_lock:
         now = time.time()
-        cur = _active_session["id"]
-        if cur and (now - _active_session["last_seen"]) < SESSION_TTL:
-            if device and device == _active_session["device"]:
-                # Same device re-attaching (app restarted / new process): hand back
-                # the slot it already owns instead of locking it out with 409.
-                _active_session["last_seen"] = now
-                return cur
+        _expire_sessions(now)
+        if device:
+            for sid, s in _active_sessions.items():
+                if s["device"] == device:
+                    # Same device re-attaching (app restarted / new process): hand
+                    # back the slot it already owns instead of locking it out.
+                    s["last_seen"] = now
+                    return sid
+        if MAX_SESSIONS > 0 and len(_active_sessions) >= MAX_SESSIONS:
+            holder = next(iter(_active_sessions), "")
             raise HTTPException(status_code=409, detail="in_use",
-                                headers={"X-Session-Id": cur})
+                                headers={"X-Session-Id": holder})
         sid = uuid.uuid4().hex[:16]
-        _active_session.update(id=sid, last_seen=now, device=device)
+        _active_sessions[sid] = {"last_seen": now, "device": device}
         return sid
 
 
@@ -255,20 +268,18 @@ async def require_session(request: Request) -> None:
     if not SINGLE_SESSION:
         return
     with _sess_lock:
-        cur = _active_session["id"]
-        now = time.time()
-        if cur and (now - _active_session["last_seen"]) >= SESSION_TTL:
-            _active_session.update(id=None, last_seen=0.0)  # expired: free the slot
-            cur = None
-    if cur is None:
+        _expire_sessions(time.time())
+        active = set(_active_sessions)
+    if not active:
         raise HTTPException(status_code=423, detail="no_session")
     sid = request.headers.get("X-Session-Id", "")
-    if sid != cur:
+    if sid not in active:
         raise HTTPException(status_code=423, detail="in_use",
-                            headers={"X-Session-Id": cur})
+                            headers={"X-Session-Id": next(iter(active), "")})
     with _sess_lock:
-        _active_session["last_seen"] = time.time()  # heartbeat on valid use
-    request.state.session_id = cur
+        if sid in _active_sessions:  # may have expired between the two locks
+            _active_sessions[sid]["last_seen"] = time.time()  # heartbeat on valid use
+    request.state.session_id = sid
 
 
 @app.post("/v1/session")
@@ -282,7 +293,8 @@ async def session_endpoint(request: Request, body: dict | None = None) -> dict:
     except HTTPException as e:
         return JSONResponse(status_code=409, content={"detail": "in_use"},
                             headers=e.headers)
-    return {"session_id": sid, "single_session": True, "ttl": SESSION_TTL}
+    return {"session_id": sid, "single_session": True, "ttl": SESSION_TTL,
+            "max_sessions": MAX_SESSIONS}
 
 
 @app.post("/v1/session/release")
@@ -292,8 +304,8 @@ async def session_release(request: Request) -> dict:
         return {"released": False}
     with _sess_lock:
         sid = request.headers.get("X-Session-Id", "")
-        if _active_session["id"] and sid == _active_session["id"]:
-            _active_session.update(id=None, last_seen=0.0)
+        if sid in _active_sessions:
+            _active_sessions.pop(sid, None)
             return {"released": True}
     return {"released": False}
 

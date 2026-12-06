@@ -83,6 +83,11 @@ Create `.env` with your real secret (must match what you type into the app):
 ```bash
 cat > .env <<'EOF'
 NOTECOACH_API_KEY=change-me-to-a-long-random-string
+# Optional demo lock: at most NOTECOACH_MAX_SESSIONS concurrent app sessions
+# (default 1). Set NOTECOACH_SINGLE_SESSION=1 to enable, NOTECOACH_MAX_SESSIONS=0
+# for unlimited. Sessions expire after NOTECOACH_SESSION_TTL=180s of silence.
+NOTECOACH_SINGLE_SESSION=1
+NOTECOACH_MAX_SESSIONS=2
 EOF
 ```
 

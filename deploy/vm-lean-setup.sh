@@ -22,7 +22,7 @@ python3 -m venv .venv
 
 if [ ! -f .env ]; then
   KEY=$(python3 -c "import secrets; print('nc_' + secrets.token_hex(24))")
-  printf 'NOTECOACH_API_KEY=%s\nNOTECOACH_SINGLE_SESSION=1\n' "$KEY" > .env
+  printf 'NOTECOACH_API_KEY=%s\nNOTECOACH_SINGLE_SESSION=1\nNOTECOACH_MAX_SESSIONS=4\n' "$KEY" > .env
   chmod 600 .env
 fi
 
