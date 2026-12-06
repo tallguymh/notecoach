@@ -124,6 +124,6 @@ ml/.venv/bin/python ml/bench/replay.py real.wav real.log
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The backend is self-hostable precisely so no one
+GNU Affero General Public License (AGPL)—specifically AGPLv3 — see [LICENSE](LICENSE). The backend is self-hostable precisely so no one
 has to trust a server with their practice data: run your own instance and the
 only network calls are to it.
