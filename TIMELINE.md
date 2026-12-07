@@ -11,13 +11,90 @@ running the app against the live server, not code review.
 
 ---
 
-## Phase 0 — October 2026: prototype to working app
+## Phase 0 — Sep 17 → Oct 26: research, prototype, and the pitch-engine decision
 
-Iterated directly on a phone over adb (~50 local debug builds, Oct 6 → Oct 22):
-pitch detection experiments, sheet-photo preprocessing variants (EXIF rotation,
-full-crop vs. center-crop), and the OMR pipeline (Oemer/Audiveris consensus)
-were tuned against real pages. The ML core (`ml/`, `prototype/`) was benched on
-a real score (Chihiro) before being wired into the app.
+This phase predates the git repo (the first commit is Nov 30) — it's
+reconstructed from file timestamps, the dev-APK trail in `~/Downloads`
+(`notecoach-final*.apk`, 52 builds), and the experiment write-ups that were
+later committed as `prototype/README.md`, `ml/README.md`, `ARCHITECTURE.md`,
+and `omr-service/bench_omr/README.md`.
+
+### 0.1 — Can DSP alone grade piano? (Sep 17–19, `prototype/`)
+
+Built a phone-scale, DSP-only validation harness before committing to any ML:
+spectral-flux onsets → steady-slice spectrum per event → multi-F0
+(harmonic-summation matching pursuit *and* NNLS over 88 piano templates) →
+rhythm-free alignment and per-chord verdicts, plus a MIDI renderer
+(`synth.py`/`smf.py`) to score against ground truth.
+
+**Result (committed in `prototype/README.md`):** even with *perfect* onset
+timing and *clean synthetic* audio, the best DSP configuration graded only
+**33%** of events correctly — octave-doubled notes and dense chords are
+systematically lost to harmonic coincidence, and overlapping decays corrupt
+event windows; real phone-mic piano is strictly harder. The known-score
+template verifier couldn't beat it either (0–10%): spectral energy attribution
+between close harmonics is ambiguous without statistical modelling.
+**Verdict: classic DSP cannot grade polyphonic piano play.** But the layers
+around the pitch estimator — onset gating, event extraction, the
+match/alignment/verdict logic — measured well and were carried straight into
+the app; only the pitch estimator was the blocker.
+
+### 0.2 — The ML fork in the road (Sep 18–19, `ml/`)
+
+Two options were trained and benched apple-to-apple on identical rendered
+audio of a real piece (Chihiro opening, 14 chords, built with
+`make_part1.py`) plus the user's own phone-mic recording, graded with
+`match_loose` (follow-along windows of a few seconds, so pauses don't count
+against the player — the patient UX the product needs):
+
+| engine | chords | notes |
+|---|---|---|
+| DSP matching pursuit | 11% | — |
+| DSP NNLS | 4% | — |
+| NoteNet CRNN (this repo: 3×conv + GRU, **107,864 params**, ~11 min CPU train) | 25% (5/20) | ~9% |
+| **Basic Pitch (pretrained, Spotify)** | **79% (11/14)** | **95% (37/39)** |
+
+**Decision:** Basic Pitch is ~4–5× more accurate on the same input, so the
+cloud/hosted path locks Basic Pitch as v1 (`POST /v1/grade`), and the small
+on-device CRNN stays as the offline-future option — explicitly *not* a
+release transcription engine. This is why the app architecture
+(`ARCHITECTURE.md`, Sep 26) has one `NoteAnalyser` interface with an
+`ApiSource` (Basic Pitch) and an `OnDeviceSource` (ONNX) behind it.
+
+### 0.3 — OMR: from photographed page to score (Sep 26 → Oct 21)
+
+- **Sep 26–27:** architecture doc; a **real photographed sheet-music page**
+  (`omr-service/real_page_teaser.png`) transcribed to
+  `notecoach_real_transcribed.mid` + `real_page.musicxml` — end-to-end proof
+  that a phone photo can become a score.
+- **Sep 27:** `preprocess_photo.py` — photo cleanup (EXIF orientation, crop).
+- **Oct 3–4:** `bench_omr/` — a proper benchmark harness: renders known
+  scores to clean page images, runs the *production* OMR pipeline
+  (`oemer_runner.py`, Oemer + Audiveris) exactly as the server does, and
+  scores pitch accuracy as LCS vs. ground truth, with an 80% pass threshold
+  wired into CI (`pitch_lcs_pct`, `pitch_multiset_pct`, `mean_semitone_diff`).
+- **Oct 21:** `quality_gate.py` — rejects low-confidence scans before they
+  enter the library.
+
+### 0.4 — On-device iteration: 52 debug builds over adb (Oct 6 → Oct 22)
+
+The app itself was developed by repeatedly building and `adb install`ing to a
+physical phone — the `~/Downloads` trail shows `notecoach-debug.apk` (Oct 6),
+`notecoach-debug-hq.apk` (Oct 8), then `notecoach-final.apk` …
+`notecoach-final52.apk` (Oct 9–22). Named experiments visible in the trail:
+**Oct 16 `final28-exif`** and **`final29-fullcrop`** — sheet-photo preprocessing
+variants (EXIF rotation vs. full-page crop vs. center crop), each tested
+against real photos. By **Oct 26** the build was renamed `NoteCoach-Final-Final.apk`
+— the version that went into the Oct 26 app-description PDF and cover images,
+and the ancestor of the v0.2.0 release (Nov 30).
+
+### 0.5 — Demo script (Oct 26)
+
+`DEMO.md` written: a 90-second narrated walkthrough (library → practice →
+calibration → per-note verdicts → follow/check toggle → the *drift* money
+shot: deliberately jumping to a similar-sounding section so the app catches
+"you are at note N, you drifted from note M" → section loop). This script is
+what the CAC video is cut from.
 
 ## Phase 1 — Nov 30: v0.2.0, the first shippable build
 
@@ -63,6 +140,16 @@ private ranges, IPv6 firewalled, password login verified rejected.
 | `5b2f17a` | License changed MIT → **AGPLv3** (project owner's call). |
 | `c66c78b` | Optional **release signing**: `release` build type signs only when `NOTECOACH_KEYSTORE*` env vars or a gitignored `keystore.properties` exist (public/CI builds stay unsigned; keystores gitignored). `scripts/build-apk.sh release` forwards `-P` props. Signed demo APK: cert `CN=NoteCoach Demo…`, verified with `apksigner`. |
 
+## Phase 4 — Dec 6: judging distribution, multi-session, search fix, v0.2.2
+
+| Commit | What happened |
+|---|---|
+| `32f9e32` | **Multi-session demo lock**: `NOTECOACH_MAX_SESSIONS` (default 1, 0 = unlimited) replaces the hard-coded single slot; same-device re-attach works per slot. Deployed to the Pi with `MAX_SESSIONS=2` and verified live through the public URL: devices A+B acquire concurrently (200), a third gets 409, both can use the API simultaneously; smoke test ALL PASS. Sessions are in-memory dict entries and grading runs on-device, so extra sessions cost ~zero Pi RAM. `vm-lean-setup.sh` provisions the future Oracle VM with `MAX_SESSIONS=4`. |
+| `8a88356` | **Incident:** "Search online" crashed / returned nothing. Two bugs, both verified against the live Commons API: (1) `LazyColumn` nested in a scrollable `Column` → Compose infinite-height crash on render; (2) query used `filetype:audio`, which matches only .ogg/.wav recordings (0 MIDI hits) → switched to `filemime:audio/midi`. Also hardened JSON parsing in the Commons client. Signed demo APK rebuilt (same keystore) for Firebase/Appetize. |
+| `c4375d5` | **v0.2.2 release**: version bump; public APK built blank (dex scan: 0 URL/key matches) and published to GitHub Releases as `v0.2.2` with release notes; demo APK stays off GitHub (embedded key). |
+
+Judging distribution set up same day: **Firebase App Distribution** (signed demo APK, sha `f7e20a8e…`), **Appetize** (browser demo, no mic), Google Drive link — testers pick one; the live backend stays `https://notecoach-demo.shares.zrok.io`.
+
 iOS progress same day: full simulator run (xcodegen + xcodebuild, Kotlin
 `Shared.framework` via preBuild Gradle step) — app builds, installs, launches,
 renders Library/Scan/Settings; pre-configured with the demo server. Physical
@@ -78,9 +165,9 @@ update. iOS remains a bonus; the submitted platform is Android.
 - **Live smoke test:** `deploy/smoke-test.sh <url> <key>` → health, key enforcement (401 without), session acquire, library list, song detail, MIDI download (`MThd`) — ALL PASS against the public URL.
 - **On-device:** demo APK installed on a physical phone; sync pulled the library through the zrok URL; session-lock behavior observed in server logs.
 
-## Live state (as of 2026-12-05)
+## Live state (as of 2026-12-06)
 
-- Public API: `https://notecoach-demo.shares.zrok.io` (reserved zrok name → stable), key-gated, single-session demo lock on.
+- Public API: `https://notecoach-demo.shares.zrok.io` (reserved zrok name → stable), key-gated, demo lock on with **2 concurrent sessions** (`NOTECOACH_MAX_SESSIONS=2`).
 - Host: Raspberry Pi ("Homelab"), lean api-service as systemd `notecoach-api`, `zrok-share` service, firewalled, key-only SSH.
 - Demo APK (signed, URL+key baked in): distributed via Firebase App Distribution / Appetize for judging; the APK attached to GitHub Releases (`v0.2.0`, `v0.2.1`) is the **blank** public build — dex-scanned clean.
 - Repo: public, `master`, AGPLv3, 32 commits at this writing.
