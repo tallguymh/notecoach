@@ -170,7 +170,7 @@ update. iOS remains a bonus; the submitted platform is Android.
 - Public API: `https://notecoach-demo.shares.zrok.io` (reserved zrok name → stable), key-gated, demo lock on with **2 concurrent sessions** (`NOTECOACH_MAX_SESSIONS=2`).
 - Host: Raspberry Pi ("Homelab"), lean api-service as systemd `notecoach-api`, `zrok-share` service, firewalled, key-only SSH.
 - Demo APK (signed, URL+key baked in): distributed via Firebase App Distribution / Appetize for judging; the APK attached to GitHub Releases (`v0.2.0`, `v0.2.1`) is the **blank** public build — dex-scanned clean.
-- Repo: public, `master`, AGPLv3, 32 commits at this writing.
+- Repo: public, `master`, AGPLv3 — releases: v0.2.0, v0.2.1, v0.2.2 (public blank APKs).
 
 ## Roadmap / known next steps
 
