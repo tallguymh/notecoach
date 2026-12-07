@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -154,8 +152,10 @@ fun OnlineSearchScreen(state: AppState, onDone: (String) -> Unit, onBack: () -> 
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                LazyColumn(Modifier.fillMaxWidth()) {
-                    items(list, key = { it }) { title ->
+                // Plain Column, not LazyColumn: the outer Column already scrolls, and a
+                // lazy list inside a scrollable parent crashes Compose (infinite height).
+                Column(Modifier.fillMaxWidth()) {
+                    list.forEach { title ->
                         Column(
                             Modifier.fillMaxWidth().clickable { import(title) }.padding(vertical = 10.dp),
                         ) {
@@ -180,14 +180,15 @@ private object Commons {
     private const val MAX_BYTES = 10 * 1024 * 1024
 
     fun searchMidis(query: String): List<String> {
+        // filemime:audio/midi — "filetype:audio" matches .ogg/.wav recordings, not .mid files.
         val url = "$API?action=query&list=search&srsearch=" +
-            URLEncoder.encode("$query filetype:audio", "UTF-8") +
+            URLEncoder.encode("$query filemime:audio/midi", "UTF-8") +
             "&srnamespace=6&srlimit=50&format=json"
         val body = httpText(url)
-        val hits = JSONObject(body).getJSONObject("query").optJSONArray("search") ?: return emptyList()
+        val hits = JSONObject(body).optJSONObject("query")?.optJSONArray("search") ?: return emptyList()
         val out = ArrayList<String>()
         for (i in 0 until hits.length()) {
-            val title = hits.getJSONObject(i).optString("title") ?: continue
+            val title = hits.optJSONObject(i)?.optString("title") ?: continue
             val low = title.lowercase()
             if (low.endsWith(".mid") || low.endsWith(".midi")) out.add(title)
         }
@@ -199,12 +200,12 @@ private object Commons {
             URLEncoder.encode(fileTitle, "UTF-8") +
             "&prop=imageinfo&iiprop=url&format=json"
         val body = httpText(url)
-        val pages = JSONObject(body).getJSONObject("query").getJSONObject("pages")
+        val pages = JSONObject(body).optJSONObject("query")?.optJSONObject("pages") ?: return null
         val it = pages.keys()
         while (it.hasNext()) {
             val page = pages.getJSONObject(it.next())
             val info = page.optJSONArray("imageinfo") ?: continue
-            val direct = info.getJSONObject(0).getString("url")
+            val direct = info.optJSONObject(0)?.optString("url") ?: continue
             return httpBytes(direct.substringBefore("?"))
         }
         return null
