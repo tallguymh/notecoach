@@ -36,8 +36,8 @@ android {
         applicationId = "com.notecoach.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.1"
+        versionCode = 3
+        versionName = "0.2.2"
         // Empty by default (public build). Personal builds may pass
         // -PnotecoachApiUrl=... -PnotecoachApiKey=... — never commit real values.
         buildConfigField("String", "DEFAULT_API_URL", "\"${project.findProperty("notecoachApiUrl") ?: ""}\"")
